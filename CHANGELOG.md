@@ -6,6 +6,24 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The solar page in its chosen design (see `docs/mockups/kiosk-mix.html`):
+  - Five figures always on screen: solar, home use, the grid (importing or exporting, with today's totals in and
+    out, and "Down" in an outage), the battery, and today's excess.
+  - Below them, four pages take turns: Power (today's chart, and a card that shows the totals for today, this
+    week, this month and this year, 6 seconds each) for 24 seconds, then Battery (today's charge, and how long
+    it would last in an outage), Panels (each solar panel) and Week (the last 7 days), 6 seconds each. Tap a
+    page to stay on it for a minute.
+  - The Tempest's weather along the bottom, and a settings button in the corner.
+  - It fits a 10 to 16 inch touchscreen, a tablet or a computer; on a phone it scrolls and the pages are tabs.
+    Dark, or light with `?theme=light`.
+- An energy history (`history.sqlite` in the state folder): today's solar, home use, and energy bought and sold,
+  5-minute averages for the charts, and a total for each day. It writes once every 5 minutes, and a restart keeps
+  today's totals. `/api/history` serves it to the page.
+- Reading the aGate directly also gives the battery's size, for the backup estimate.
+- The demo has a made-up history, so every page shows something before setup.
+
 ## [0.2.0] - 2026-12-01
 
 The battery can now be read straight from the aGate over the home network, and Enphase connects with a token

@@ -16,8 +16,20 @@ without being technical.
 **What it isn't:** a control app (it never changes battery or inverter settings), a cloud service, or
 something to expose to the internet. It runs on a Raspberry Pi on your home network.
 
-**Status:** early. It runs, finds the devices, and has a phone setup page. The final screen design is
-still being picked from the mockups: [`docs/mockups/kiosk-mockups.html`](docs/mockups/kiosk-mockups.html).
+**Status:** early. It runs, finds the devices, has a phone setup page, and shows the solar page in its chosen
+design ([`docs/mockups/kiosk-mix.html`](docs/mockups/kiosk-mix.html)):
+
+- Five figures always on screen: solar, home use, the grid (importing or exporting, and "Down" in an outage),
+  the battery, and today's excess (solar made minus home used).
+- Below them, four pages take turns: today's power chart with totals for today, this week, this month and
+  this year; the battery's charge and how long it would last in an outage; each solar panel; and the last 7
+  days.
+- The weather from the Tempest along the bottom.
+- It fits a 10 to 16 inch touchscreen, a tablet or a computer, and on a phone it scrolls, with the pages as
+  tabs. It's dark; add `?theme=light` to the address for light.
+
+Still to come: the solar check (how much the panels make for the sunlight the Tempest measures), which needs a
+few weeks of readings to learn from, and alerts.
 
 ## Install on a Raspberry Pi
 

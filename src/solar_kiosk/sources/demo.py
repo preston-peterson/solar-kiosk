@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 
 from ..models import EnphaseReading, FranklinReading
+from ..store import BUCKET_S, Day
 
 ARRAY_W = 7200  # invented 7.2 kW array
 DERATE = 0.85  # inverter, wiring and temperature losses at full sun
@@ -80,7 +81,8 @@ class DemoSystem:
         self.soc = self.sc.midnight_soc
         self.lifetime_wh = 18_234_000.0
         self.midnight, self.midnight_lifetime_wh = self.t, self.lifetime_wh  # for a full-day baseline
-        self.home_today_wh = self.solar_today_wh = 0.0
+        self.home_today_wh = self.solar_today_wh = self.import_today_wh = self.export_today_wh = 0.0
+        self.samples: list[tuple[int, dict]] = []  # today's 5-minute readings, for the demo's charts
         self.panels_w = {f"DEMO-PANEL-{i + 1:02d}": 0.0 for i in range(PANELS)}
         self._panels_at: datetime | None = None
         self._weather_sent: datetime | None = None
@@ -136,15 +138,23 @@ class DemoSystem:
         now = self.clock()
         while self.t < now:
             dt = min(STEP_S, (now - self.t).total_seconds())
-            solar, home, battery, _, _ = flows = self._flows_at(self.t)
+            solar, home, battery, grid, _ = flows = self._flows_at(self.t)
             if self.t.date() != (self.t + timedelta(seconds=dt)).date():
-                self.home_today_wh = self.solar_today_wh = 0.0
+                self.home_today_wh = self.solar_today_wh = self.import_today_wh = self.export_today_wh = 0.0
+                self.samples = []
+            ts = int(self.t.timestamp())
+            if not self.samples or ts // BUCKET_S != self.samples[-1][0] // BUCKET_S:
+                self.samples.append((ts // BUCKET_S * BUCKET_S, {
+                    "solar_w": solar, "home_w": home, "grid_w": grid, "battery_w": battery, "soc_pct": self.soc,
+                    "sun_wm2": self.sun_wm2(self.t)}))
             hours = dt / 3600
             stored = -battery * hours * (CHARGE_EFFICIENCY if battery < 0 else 1)
             self.soc = min(100.0, max(0.0, self.soc + stored / BATTERY_WH * 100))
             self.lifetime_wh += solar * hours
             self.home_today_wh += home * hours
             self.solar_today_wh += solar * hours
+            self.import_today_wh += max(grid, 0.0) * hours
+            self.export_today_wh += max(-grid, 0.0) * hours
             self.t += timedelta(seconds=dt)
             self._flows = flows
         self._report_panels(now)
@@ -186,6 +196,7 @@ class DemoSystem:
             home_today_kwh=round(self.home_today_wh / 1000, 2),
             solar_today_kwh=round(self.solar_today_wh / 1000, 2),
             off_grid=self.sc.off_grid,
+            capacity_wh=BATTERY_WH,
         )
 
     def tempest_messages(self) -> list[dict]:
@@ -226,6 +237,31 @@ class DemoSystem:
                      int(sun * 120), round(sun / 90, 1), int(sun), rain, 1 if raining else 0, 0, 0, 2.6, 1]],
             "firmware_revision": 176,
         }
+
+
+    def today(self) -> Day:
+        """Today so far, as the demo's history store should start it."""
+        peak = max((v["home_w"] for _, v in self.samples[:-1]), default=None)
+        return Day(self.t.date(), self.solar_today_wh / 1000, self.home_today_wh / 1000, self.import_today_wh / 1000,
+                   self.export_today_wh / 1000, peak_home_w=peak)
+
+
+def past_days(system: DemoSystem, count: int = 400) -> list[Day]:
+    """Invented totals for the days before the demo's today, following the seasons, so the week, month and year
+    totals and the 7-day chart have something in them."""
+    rng = random.Random(f"{system.name}-history")
+    today = system.midnight.date()
+    out = []
+    for i in range(count, 0, -1):
+        d = today - timedelta(days=i)
+        summer = math.cos(2 * math.pi * (d.timetuple().tm_yday - 172) / 365)  # 1 at midsummer, -1 at midwinter
+        sky = 0.25 + 0.35 * rng.random() if rng.random() < 0.25 else 0.82 + 0.18 * rng.random()
+        solar = ARRAY_W * DERATE / 1000 * (5.0 + 2.2 * summer) * sky
+        home = 22 + 3 * abs(summer) + rng.uniform(-2.5, 2.5)
+        net, base = solar * 0.96 - home, 0.25 + 0.3 * rng.random()  # about 4% lost charging the battery
+        out.append(Day(d, round(solar, 2), round(home, 2), round(max(0.0, -net) + base, 2),
+                       round(max(0.0, net) + base, 2), peak_home_w=round(2600 + 900 * rng.random())))
+    return out
 
 
 class DemoEnphase:

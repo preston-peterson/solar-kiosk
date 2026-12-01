@@ -1,0 +1,556 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Solar Kiosk Layout</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M7.5 21H5.5M8.4 14.8l-1.7-1.2M13.2 11.1l-.6-2M19 10.6l.6-2M23.6 14.8l1.7-1.2M24.5 21h2' stroke='%23eda100' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M16 21l5-6' stroke='%233987e5' stroke-width='2.8' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='21' r='2.8' fill='%233987e5'/%3E%3Cpath d='M4 27H28' stroke='%231baf7a' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+/* Mockup for review: invented data only. Colours follow docs/mockups/kiosk-mockups.html. */
+:root{
+  color-scheme:light;
+  --plane:#f3f2ee; --surface:#fcfcfb; --ink:#0b0b0b; --ink2:#52514e; --muted:#898781;
+  --gridline:#e1e0d9; --axis:#c3c2b7; --border:rgba(11,11,11,.10);
+  --solar:#eda100; --home:#2a78d6; --batt:#1baf7a; --gridc:#6250d6;
+  --good:#0a8f0a; --warning:#d99400; --critical:#d03b3b;
+  --review:#e7e5df; --bar:#ffffff; --bar-line:rgba(11,11,11,.12); --bar-on:#0b0b0b; --bar-on-ink:#ffffff; --bezel:#2a2a28;
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --plane:#0d0d0d; --surface:#1a1a19; --ink:#f0efec; --ink2:#c3c2b7; --muted:#8f8d87;
+  --gridline:#2c2c2a; --axis:#3d3d3a; --border:rgba(255,255,255,.10);
+  --solar:#e0a01a; --home:#3987e5; --batt:#199e70; --gridc:#9085e9;
+  --good:#4cc35a; --warning:#f2b134; --critical:#ef5b5b;
+  --review:#202020; --bar:#1a1a19; --bar-line:rgba(255,255,255,.14); --bar-on:#f0efec; --bar-on-ink:#0b0b0b; --bezel:#000;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--review);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button{font:inherit;color:inherit}
+
+/* ---------- review chrome ---------- */
+.rb{position:sticky;top:0;z-index:5;background:var(--bar);border-bottom:1px solid var(--bar-line);padding:10px 16px;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.rb h1{font-size:16px;margin:0 8px 0 0;display:flex;align-items:center;gap:8px}
+.rb h1 svg{width:26px;height:26px}
+.grp{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.grp>span{font-size:12.5px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.seg{display:inline-flex;flex-wrap:wrap;border:1px solid var(--bar-line);border-radius:9px;overflow:hidden}
+.seg button{border:0;background:none;padding:6px 11px;font-size:13.5px;cursor:pointer}
+.seg button+button{border-left:1px solid var(--bar-line)}
+.seg button[aria-pressed="true"]{background:var(--bar-on);color:var(--bar-on-ink);font-weight:650}
+.plain{border:1px solid var(--bar-line);background:none;border-radius:9px;padding:6px 12px;font-size:13.5px;cursor:pointer;font-weight:600}
+.rb label{font-size:13.5px;display:inline-flex;gap:6px;align-items:center}
+.stage{padding:22px 16px 10px;display:flex;flex-wrap:wrap;gap:26px;justify-content:center;align-items:flex-start}
+.dev{margin:0;display:flex;flex-direction:column;align-items:center;gap:10px}
+.bezel{background:var(--bezel);border-radius:18px;padding:10px;box-shadow:0 10px 30px rgb(0 0 0 / .25)}
+.dev.phone .bezel{border-radius:34px;padding:12px}
+.holder{position:relative;overflow:hidden;border-radius:9px}
+.dev.phone .holder{border-radius:24px}
+.dev figcaption{font-size:13.5px;color:var(--ink2);text-align:center}
+.dev figcaption b{color:var(--ink)}
+.notes{max-width:980px;margin:18px auto 40px;padding:0 16px}
+.notes .box{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:18px 22px}
+.notes h2{font-size:18px;margin:0 0 8px}
+.notes ol{margin:8px 0 0;padding-left:22px}
+.notes li{margin:6px 0}
+.notes p{margin:8px 0;color:var(--ink2)}
+
+/* ---------- the solar page itself (sized in em; --s scales it to the screen) ---------- */
+.screen{position:absolute;left:0;top:0;transform-origin:0 0;background:var(--plane);overflow:hidden}
+.screen.scroll{overflow-y:auto;overflow-x:hidden}
+.kp{font:400 calc(16px * var(--s,1))/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);height:100%;display:flex;flex-direction:column;gap:.75em;padding:1em}
+.kp.narrow{height:auto;min-height:100%;gap:.7em;padding:.9em .85em 1.4em}
+.ic{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;width:1.25em;height:1.25em;flex:none}
+.hdr{display:flex;align-items:center;gap:.7em;min-width:0}
+.hdr .logo{width:2.3em;height:2.3em;flex:none}
+.hdr .ttl{font-weight:700;font-size:1.3em;white-space:nowrap}
+.chips{display:flex;gap:.45em;margin-left:.5em;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:.4em;font-size:.78em;padding:.25em .75em;border-radius:99em;background:var(--surface);border:1px solid var(--border);color:var(--ink2);white-space:nowrap}
+.chip i{width:.6em;height:.6em;border-radius:50%;background:var(--good)}
+.chip.bad{color:var(--critical);border-color:color-mix(in srgb,var(--critical) 45%,transparent)}
+.chip.bad i{background:var(--critical)}
+.when{margin-left:auto;text-align:right;color:var(--ink2);font-size:.85em;white-space:nowrap}
+.when b{display:block;font-size:1.55em;line-height:1.1;color:var(--ink);font-weight:650;font-variant-numeric:tabular-nums}
+.banner{display:flex;align-items:center;gap:.7em;padding:.6em .95em;border-radius:.8em;border:1px solid;font-size:.92em}
+.banner .ic{width:1.5em;height:1.5em}
+.banner b{white-space:nowrap}
+.banner span{color:var(--ink2)}
+.banner.critical{border-color:var(--critical);background:color-mix(in srgb,var(--critical) 14%,var(--surface));color:var(--critical)}
+.banner.warning{border-color:color-mix(in srgb,var(--warning) 60%,transparent);background:color-mix(in srgb,var(--warning) 12%,var(--surface));color:var(--warning)}
+.banner.info{border-color:var(--border);background:var(--surface);color:var(--home)}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:1em;padding:.85em 1.05em;min-width:0;min-height:0}
+.card h3{margin:0;font-size:1em;font-weight:650}
+.tiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.75em}
+.tile{position:relative}
+.tile .th{display:flex;align-items:center;gap:.45em;font-weight:650;color:var(--ink2);min-width:0}
+.badge{width:1.75em;height:1.75em;border-radius:.55em;display:grid;place-items:center;flex:none;background:color-mix(in srgb,var(--ec) 18%,transparent);color:var(--ec)}
+.badge .ic{width:1.15em;height:1.15em}
+.tag{margin-left:auto;font-size:.75em;font-weight:700;padding:.15em .6em;border-radius:99em;white-space:nowrap}
+.tag.out{background:color-mix(in srgb,var(--good) 18%,transparent);color:var(--good)}
+.tag.in{background:color-mix(in srgb,var(--gridc) 20%,transparent);color:var(--gridc)}
+.tag.down{background:var(--critical);color:#fff}
+.tag.idle{background:color-mix(in srgb,var(--muted) 20%,transparent);color:var(--ink2)}
+.tv{font-size:2.8em;font-weight:720;letter-spacing:-.02em;line-height:1.05;margin:.2em 0 .1em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tv small{font-size:.42em;font-weight:600;color:var(--ink2);margin-left:.18em;letter-spacing:0}
+.tv.pos{color:var(--good)}
+.ts{font-size:.84em;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ts.st{color:var(--ink);font-weight:600}
+.tile.crit{border-color:var(--critical);box-shadow:inset 0 0 0 1px var(--critical)}
+.tile.crit .tv{color:var(--critical)}
+.tile.dim>*:not(.th){opacity:.5}
+.meter{height:.42em;border-radius:.21em;background:var(--gridline);overflow:hidden;margin-top:.45em}
+.meter i{display:block;height:100%;background:var(--mc,var(--batt));border-radius:inherit}
+.rot{flex:1;min-height:0;display:flex;flex-direction:column;gap:.6em}
+.page{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:.75em}
+.page>.card{display:flex;flex-direction:column}
+.ch{display:flex;align-items:baseline;justify-content:space-between;gap:.3em .8em;flex-wrap:wrap;margin-bottom:.35em}
+.ch .rng{font-weight:500;color:var(--ink2)}
+.legend{display:flex;gap:.25em .9em;font-size:.8em;color:var(--ink2);flex-wrap:wrap}
+.key{white-space:nowrap}
+.key i{display:inline-block;width:.85em;height:.3em;border-radius:.15em;margin-right:.35em;vertical-align:middle}
+.key i.dash{background:repeating-linear-gradient(90deg,var(--muted) 0 .3em,transparent .3em .5em)}
+.key b{color:var(--ink)}
+.chart{flex:1;min-height:7em;position:relative}
+.chart svg{position:absolute;inset:0;overflow:visible}
+.pager{display:flex;gap:.5em;justify-content:center;flex-wrap:wrap}
+.pg{font-size:.85em;font-weight:600;padding:.4em 1.1em;border-radius:99em;border:1px solid var(--border);background:var(--surface);color:var(--ink2);position:relative;overflow:hidden;cursor:pointer}
+.pg[aria-current="true"]{color:var(--ink);border-color:var(--ink2)}
+.pg[aria-current="true"].run::after{content:"";position:absolute;left:0;bottom:0;height:.18em;width:0;background:var(--solar);animation:fill var(--rot) linear forwards}
+@keyframes fill{to{width:100%}}
+.rows{display:flex;flex-direction:column;flex:1;justify-content:space-evenly}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:.6em;padding:.38em 0;border-top:1px solid var(--gridline)}
+.row:first-child{border-top:0}
+.rl{display:flex;align-items:center;gap:.45em;color:var(--ink2);min-width:0}
+.rl i{width:.6em;height:.6em;border-radius:50%;flex:none}
+.row b{font-size:1.2em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.row b small{font-size:.65em;color:var(--ink2);margin-left:.2em;font-weight:500}
+.row b.pos{color:var(--good)}
+.tdots{display:flex;gap:.4em}
+.tdot{width:.62em;height:.62em;border-radius:50%;border:0;padding:0;background:var(--axis);cursor:pointer;position:relative;overflow:hidden}
+.tdot.on{width:1.8em;border-radius:.31em;background:var(--gridline)}
+.tdot.on::after{content:"";position:absolute;inset:0 auto 0 0;width:0;background:var(--solar);animation:fill var(--tpd) linear forwards}
+.tot{cursor:pointer}
+.figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.6em;flex:1;align-content:center}
+.fig{display:flex;flex-direction:column;gap:.15em}
+.fig b{font-size:2.3em;font-weight:720;line-height:1;font-variant-numeric:tabular-nums}
+.fig b small{font-size:.45em;color:var(--ink2);margin-left:.1em}
+.fig span{font-size:.8em;color:var(--ink2)}
+.foot{font-size:.8em;color:var(--muted);margin-top:.4em}
+.panels{flex:1;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));grid-auto-rows:1fr;gap:.4em;min-height:0}
+.pn{border:1px solid var(--border);border-radius:.55em;padding:.3em .5em;display:flex;flex-direction:column;justify-content:center;min-height:0;overflow:hidden}
+.pn span{font-size:.7em;color:var(--muted)}
+.pn b{font-size:1em;font-variant-numeric:tabular-nums}
+.pn b small{font-size:.7em;color:var(--ink2);margin-left:.15em;font-weight:500}
+.pn .meter{margin-top:.25em;height:.3em;--mc:var(--solar)}
+.pn.low{border-color:var(--warning);background:color-mix(in srgb,var(--warning) 12%,transparent)}
+.pn.low span{color:var(--warning);font-weight:650}
+.big{font-size:2.3em;font-weight:720;line-height:1.05;margin:.15em 0}
+.big.warning{color:var(--warning)}
+.big.good{color:var(--good)}
+.wx{display:flex;align-items:center;gap:.5em 1.3em;padding:.55em 1em;font-size:.84em;color:var(--ink2);flex-wrap:wrap}
+.wx b{color:var(--ink)}
+.wi{display:inline-flex;align-items:center;gap:.4em;white-space:nowrap}
+.wi.chk{margin-left:auto}
+.ic.good{color:var(--good)} .ic.warning{color:var(--warning)} .ic.critical{color:var(--critical)} .ic.info{color:var(--home)}
+
+/* tablet, upright */
+.kp.mid .tiles{grid-template-columns:repeat(6,minmax(0,1fr))}
+.kp.mid .tile:nth-child(-n+3){grid-column:span 2}
+.kp.mid .tile:nth-child(n+4){grid-column:span 3}
+.kp.mid .page{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
+.kp.mid .page .rows{display:grid;grid-template-columns:1fr 1fr;column-gap:1.6em}
+.kp.mid .page .row:nth-child(2){border-top:0}
+.kp.mid .panels{grid-template-columns:repeat(8,minmax(0,1fr))}
+.kp.mid .wx{gap:.5em 1.1em}
+/* phone: scrolls, pages are tabs */
+.kp.narrow .hdr .ttl{font-size:1.15em}
+.kp.narrow .chips{display:none}
+.kp.narrow .tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:.6em}
+.kp.narrow .tile:last-child{grid-column:1/-1}
+.kp.narrow .tv{font-size:2.25em}
+.kp.narrow .ts{white-space:normal}
+.kp.narrow .rot{flex:none}
+.kp.narrow .pager{justify-content:stretch;gap:.35em}
+.kp.narrow .pg{flex:1;padding:.5em .3em}
+.kp.narrow .page{grid-template-columns:minmax(0,1fr)}
+.kp.narrow .chart{flex:none;height:13em}
+.kp.narrow .panels{grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:auto}
+.kp.narrow .wx{display:grid;grid-template-columns:1fr 1fr;gap:.55em .8em}
+.kp.narrow .wi{white-space:normal}
+.kp.narrow .wi.chk{grid-column:1/-1;margin:0}
+.kp.narrow .banner{align-items:flex-start;flex-wrap:wrap}
+.kp.narrow .banner b{white-space:normal}
+
+/* full-screen preview */
+#full{position:fixed;inset:0;z-index:20;display:none;background:var(--plane)}
+body.full #full{display:block}
+body.full .rb,body.full .stage,body.full .notes{display:none}
+#exit{position:fixed;left:50%;transform:translateX(-50%);top:12px;z-index:21;display:none;border:1px solid var(--bar-line);background:var(--bar);border-radius:9px;padding:8px 12px;font-weight:600;cursor:pointer}
+body.full.showexit #exit{display:block}
+@media (prefers-reduced-motion: reduce){.pg.run::after,.tdot.on::after{animation:none;width:100%}}
+</style>
+</head>
+<body>
+<header class="rb">
+  <h1><span id="rb-logo"></span>Your layout: tiles + rotating pages</h1>
+  <div class="grp"><span>Screen</span><div class="seg" data-k="d">
+    <button data-v="touch">Touchscreen</button><button data-v="tablet">Tablet</button><button data-v="phone">Phone</button><button data-v="all">All three</button></div></div>
+  <div class="grp"><span>Scenario</span><div class="seg" data-k="s">
+    <button data-v="sunny">Sunny midday</button><button data-v="evening">Evening on battery</button><button data-v="outage">Grid outage</button>
+    <button data-v="offline">aGate offline</button><button data-v="cloudy">Cloudy day</button><button data-v="check">Solar below sunlight</button></div></div>
+  <div class="grp"><span>Theme</span><div class="seg" data-k="t"><button data-v="dark">Dark</button><button data-v="light">Light</button></div></div>
+  <label><input type="checkbox" id="rot" checked> Turn the pages</label>
+  <button class="plain" id="go-full">Full screen on this device</button>
+</header>
+<div class="stage" id="stage"></div>
+<section class="notes" aria-labelledby="notes-h"><div class="box">
+  <h2 id="notes-h">What to look at</h2>
+  <p>This combines the two designs you liked, <b>Tiles + chart</b> and <b>Rotating pages</b>, in dark. All the numbers are made up. Try the scenarios, and <b>Full screen on this device</b> to see it at real size on a phone or tablet.</p>
+  <ol>
+    <li><b>Five tiles that never move:</b> Solar, Home, Grid, Battery and Excess today: the numbers you said matter most. Grid says whether it's importing or exporting right now, with today's totals in and out, and turns red with <b>Down</b> in an outage.</li>
+    <li><b>Below them, four pages take turns:</b> Power (today's chart and the totals card) stays for 24 seconds, then Battery (charge and backup time), Panels (each panel, and the solar check) and Week for 6 seconds each. Tap a page's name to jump to it.</li>
+    <li><b>The totals card</b> moves on every 6 seconds: today, then since the start of the week, the month and the year, so each time Power comes round it shows all four, starting from today. Tap it to move on.</li>
+    <li><b>On a phone</b> it scrolls, and the pages are tabs that stay put until you tap one.</li>
+    <li><b>No solar forecast.</b> The weather stays as a strip along the bottom, with the solar check at its right end.</li>
+    <li><b>Logo D, Sun gauge,</b> sits in the top corner.</li>
+  </ol>
+</div></section>
+<div id="full"></div>
+<button id="exit">Exit full screen (Esc)</button>
+
+<script>
+'use strict';
+/* ================= invented data (as in kiosk-mockups.html) ================= */
+const CAP = 27.2, RESERVE = 20, FLOOR = 5, SR = 5.75, SS = 20.25, DT = 0.25, DATE = 'Thu, Jun 12';
+const SCEN = {
+  sunny:   {now: 11.75, sky: 1,   vari: .04, startSoc: 38, seed: 7,
+            wx: {cond: 'Sunny', icon: 'solar', temp: 74, wind: '6 mph SW', rain: 'Last rain 4 days ago', strike: null, uv: 9}},
+  evening: {now: 20.25, sky: 1,   vari: .04, startSoc: 38, seed: 7,
+            wx: {cond: 'Clear', icon: 'moon', temp: 68, wind: '3 mph S', rain: 'Last rain 4 days ago', strike: null, uv: 0}},
+  outage:  {now: 15.25, sky: .5,  vari: .06, startSoc: 24, seed: 11, outageFrom: 14.75,
+            wx: {cond: 'Storms', icon: 'cloud', temp: 77, wind: '24 mph W, gusts 41', rain: '0.31 in today', strike: ['8 mi', 15.04], uv: 3}},
+  offline: {now: 10.0,  sky: .95, vari: .05, startSoc: 46, seed: 5, offlineFrom: 9.5,
+            wx: {cond: 'Sunny', icon: 'solar', temp: 66, wind: '4 mph E', rain: 'Last rain 6 days ago', strike: null, uv: 6}},
+  cloudy:  {now: 13.25, sky: .2,  vari: .10, startSoc: 58, seed: 3,
+            wx: {cond: 'Overcast', icon: 'cloud', temp: 61, wind: '9 mph NE', rain: '0.12 in today', strike: null, uv: 2}},
+  check:   {now: 12.5,  sky: 1,   vari: .04, startSoc: 30, seed: 9, soil: .755,
+            wx: {cond: 'Sunny', icon: 'solar', temp: 81, wind: '5 mph NW', rain: 'No rain in 23 days', strike: null, uv: 10}},
+};
+const WEEK = [['Fri', 41.2, 22.4], ['Sat', 38.6, 25.1], ['Sun', 12.4, 27.9], ['Mon', 29.8, 21.6], ['Tue', 43.1, 23.8], ['Wed', 40.5, 26.2]];
+function rng(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const bump=(t,c,w)=>Math.exp(-((t-c)**2)/(2*w*w));
+const DAYS = (() => {
+  const r = rng(2025), out = [];
+  for (let d = 0; d < 162; d++) {
+    const clearDay = 30 + 13 * Math.cos(2 * Math.PI * (d - 171) / 365), sky = r() < .25 ? .25 + .35 * r() : .82 + .18 * r();
+    let solar = clearDay * sky, home = 23 + 3 * Math.cos(2 * Math.PI * d / 365) + (r() - .5) * 5;
+    const w = WEEK[d - 156]; if (w) { solar = w[1]; home = w[2]; }
+    const net = solar * .96 - home, base = .25 + .3 * r();
+    out.push({solar, home, imp: Math.max(0, -net) + base, exp: Math.max(0, net) + base});
+  }
+  return out;
+})();
+const PERIODS = [
+  {title: 'Today so far', from: 162},
+  {title: 'This week', range: 'Jun 9–12', from: 159},
+  {title: 'This month', range: 'Jun 1–12', from: 151},
+  {title: 'This year', range: 'Jan 1 – Jun 12', from: 0},
+];
+function simulate(sc){
+  const rnd=rng(sc.seed), pts=[]; let soc=sc.startSoc, drift=0;
+  for(let i=0;i*DT<=sc.now+1e-9;i++){
+    const t=i*DT; drift=drift*.7+(rnd()-.5)*.6;
+    const clear=t>SR&&t<SS?Math.pow(Math.sin(Math.PI*(t-SR)/(SS-SR)),1.25)*6.9:0;
+    const pot=Math.max(0,clear*(sc.sky+drift*sc.vari*2));
+    let solar=pot*(sc.soil||1), cur=false;
+    const home=Math.max(.3,.55+.7*bump(t,7.5,.8)+.45*bump(t,12.5,.7)+1.5*bump(t,18.8,1.3)+(rnd()-.5)*.3);
+    const outage=sc.outageFrom!=null&&t>=sc.outageFrom, floor=outage?FLOOR:RESERVE, net=solar-home;
+    let batt=0, grid=0;
+    if(net>=0){
+      const chg=Math.min(net,5,(100-soc)/100*CAP/DT); batt=-chg; grid=-(net-chg);
+      if(outage){solar-=(net-chg); grid=0; cur=net-chg>.05}
+    }else{
+      const dis=Math.min(-net,10,Math.max(0,(soc-floor)/100*CAP/DT)); batt=dis; grid=outage?0:(-net-dis);
+    }
+    soc=Math.min(100,Math.max(0,soc-batt*DT/CAP*100));
+    pts.push({t,solar,home,grid,batt,soc,ex:pot/.98,sun:pot/6.9*990,cur});
+  }
+  return pts;
+}
+
+/* ================= formatting ================= */
+const kw=v=>{const a=Math.abs(v);return (a<.05?0:a).toFixed(1)};
+const k1=v=>v.toFixed(1);
+const sgn=(v,d=1)=>{const a=Math.abs(v);return a<.5*10**-d?(0).toFixed(d):(v>0?'+':'−')+a.toFixed(d)};
+const kv=v=>{const a=Math.abs(v);return a>=100?Math.round(a).toLocaleString('en-US'):a.toFixed(1)};
+const sgnk=v=>Math.abs(v)<.05?'0.0':(v>0?'+':'−')+kv(v);
+function clock(h){h=((h%24)+24)%24;let H=Math.floor(h+1e-6),M=Math.round((h-H)*60);if(M===60){H=(H+1)%24;M=0}
+  return `${H%12===0?12:H%12}:${String(M).padStart(2,'0')} ${H<12?'AM':'PM'}`}
+const hrs=h=>!isFinite(h)||h>48?'48+':h>=10?String(Math.round(h)):h.toFixed(1);
+
+function model(key){
+  const sc=SCEN[key], pts=simulate(sc), last=pts[pts.length-1];
+  const sum=f=>pts.reduce((a,p)=>a+f(p)*DT,0);
+  const solarKwh=sum(p=>p.solar), homeKwh=sum(p=>p.home), impKwh=sum(p=>Math.max(p.grid,0)), expKwh=sum(p=>Math.max(-p.grid,0));
+  const peak=pts.reduce((a,p)=>p.solar>a.solar?p:a,pts[0]);
+  const avgLoad=homeKwh/Math.max(sc.now,DT), peakLoad=Math.max(...pts.map(p=>p.home));
+  const stale=sc.offlineFrom!=null, outage=sc.outageFrom!=null;
+  const bp=stale?pts.find(p=>p.t>=sc.offlineFrom):last;
+  const soc=bp.soc, batt=stale?0:last.batt, usable=Math.max(0,soc-FLOOR)/100*CAP;
+  const eta=h=>{const t=Math.round((sc.now+h)*12)/12;return clock(t)+(t>=24?' tomorrow':'')};
+  let bState,bEta;
+  if(stale){bState='No data';bEta='since '+clock(sc.offlineFrom)}
+  else if(batt<-.05){const h=(100-soc)/100*CAP/-batt;bState=`Charging ${kw(batt)} kW`;bEta=soc>=99.5?'Full':sc.now+h>SS-.5?'Won’t be full today':'Full by '+eta(h)}
+  else if(batt>.05){const h=(soc-(outage?FLOOR:RESERVE))/100*CAP/batt;bState=`Powering home ${kw(batt)} kW`;
+    bEta=h>24?'More than a day left':(outage?'Lasts until ':'Reserve by ')+eta(h)}
+  else{bState=soc>=99.5?'Full':'Idle';bEta=soc<=RESERVE+.5?'Holding reserve':'Standing by'}
+  const selfPct=Math.round(100*(1-impKwh/homeKwh)), excess=solarKwh-homeKwh;
+  const exKwh=sum(p=>p.ex), checkPct=Math.round(100*solarKwh/exKwh);
+  const check=last.cur?{state:'info',icon:'info',pct:null}:{state:checkPct<85?'warning':'good',icon:checkPct<85?'warn':'good',pct:checkPct};
+  let alert=null;
+  if(outage) alert={level:'critical',icon:'crit',title:'Grid outage',text:`Utility power went out at ${clock(sc.outageFrom)}. The home is running on solar and battery.`};
+  else if(stale) alert={level:'warning',icon:'warn',title:'Battery data unavailable',text:`The aGate hasn't answered since ${clock(sc.offlineFrom)}. Battery figures are from the last reading.`};
+  else if(check.state==='warning') alert={level:'warning',icon:'warn',title:'Solar below the sunlight',text:`Making ${check.pct}% of what this sunlight should give, on every panel. Likely dirt: ${sc.wx.rain.toLowerCase()}.`};
+  else if(sc.sky<.4){const clearKwh=simulate({...sc,sky:1}).reduce((a,p)=>a+p.solar*DT,0);
+    alert={level:'info',icon:'info',title:'Cloudy day',text:`Solar is ${Math.round(100*(1-solarKwh/clearKwh))}% below a clear day, but the panels are making ${check.pct}% of what this sunlight allows.`}}
+  const week=WEEK.map(d=>({d:d[0],solar:d[1],home:d[2]})).concat([{d:'Today',solar:solarKwh,home:homeKwh,today:true}]);
+  const pr=rng(41), wts=Array.from({length:24},(_,i)=>i===7?.38:.96+pr()*.08), wsum=wts.reduce((a,b)=>a+b,0);
+  const panels=wts.map(w=>Math.round(last.solar*1000*w/wsum));
+  const totals=PERIODS.map(P=>{const t={...P,solar:solarKwh,home:homeKwh,imp:impKwh,exp:expKwh};
+    for(const d of DAYS.slice(P.from)){t.solar+=d.solar;t.home+=d.home;t.imp+=d.imp;t.exp+=d.exp}
+    t.self=Math.round(100*(1-t.imp/t.home)); return t});
+  return {sc,pts,last,solar:last.solar,home:last.home,grid:last.grid,batt,soc,stale,outage,solarKwh,homeKwh,impKwh,expKwh,peak,
+    bState,bEta,selfPct,excess,check,alert,week,panels,totals,backup:{now:usable/last.home,avg:usable/avgLoad,peak:usable/peakLoad}};
+}
+
+/* ================= icons and the logo ================= */
+const IC={
+  solar:'<circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/>',
+  home:'<path d="M3.5 11.2 12 4l8.5 7.2M5.8 9.6V20h12.4V9.6M10 20v-5.4h4V20"/>',
+  grid:'<path d="M8.5 21 10.6 3h2.8l2.1 18M6 8h12M7.5 12.5h9M9.6 8l5.6 4.5M14.4 8l-5.6 4.5M8.9 12.5 15 21M15.1 12.5 9 21"/>',
+  batt:'<rect x="6.5" y="5.5" width="11" height="15.5" rx="2"/><path d="M10 3h4v2.5h-4zM12.6 9.5l-2.4 4h3.6l-2.4 4"/>',
+  excess:'<path d="M12 20V6M6.5 11.5 12 6l5.5 5.5"/><path d="M4.5 3.5h15"/>',
+  good:'<circle cx="12" cy="12" r="9"/><path d="m8 12.3 2.7 2.7L16 9.5"/>',
+  warn:'<path d="M12 3.5 21.5 20h-19z"/><path d="M12 10v4.6M12 17.3v.2"/>',
+  crit:'<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/>',
+  info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6v.2"/>',
+  wind:'<path d="M3 8.5h10.5a2.6 2.6 0 1 0-2.6-2.6M3 12.5h15a2.6 2.6 0 1 1-2.6 2.6M3 16.5h7"/>',
+  drop:'<path d="M12 3.5s-6 6.4-6 10.6a6 6 0 0 0 12 0c0-4.2-6-10.6-6-10.6z"/>',
+  bolt:'<path d="M13.2 2.8 5.8 13.4h6l-1 7.8 7.4-10.6h-6z"/>',
+  cloud:'<path d="M7.2 18.5h9.9a4 4 0 0 0 .5-7.97 5.6 5.6 0 0 0-10.7 1.1A3.5 3.5 0 0 0 7.2 18.5z"/>',
+  moon:'<path d="M19.5 14.6A8 8 0 1 1 9.4 4.5a6.4 6.4 0 0 0 10.1 10.1z"/>',
+};
+const ico=(n,cls='')=>`<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
+const COL={solar:'var(--solar)',home:'var(--home)',grid:'var(--gridc)',batt:'var(--batt)',excess:'var(--good)'};
+const f1=v=>Math.round(v*100)/100;
+const pt=(cx,cy,r,deg)=>[f1(cx+r*Math.cos(deg*Math.PI/180)),f1(cy+r*Math.sin(deg*Math.PI/180))];
+const ray=(cx,cy,r1,r2,deg)=>{const [a,b]=pt(cx,cy,r1,deg),[c,d]=pt(cx,cy,r2,deg);return `M${a} ${b}L${c} ${d}`};
+/* logo D, Sun gauge (from logo-mockups.html): rays as a dial, a needle, and a line for the battery */
+const LOGO=`<svg class="logo" viewBox="0 0 64 64" role="img" aria-label="solar-kiosk">
+  <path d="${[180,210,240,270,300,330,360].map(d=>ray(32,42,18,27,d)).join('')}" stroke="var(--solar)" stroke-width="4.5" stroke-linecap="round" fill="none"/>
+  <path d="M32 42L${pt(32,42,15,315).join(' ')}" stroke="var(--ink)" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="32" cy="42" r="4.5" fill="var(--ink)"/>
+  <path d="M10 52H54" stroke="var(--batt)" stroke-width="3.5" stroke-linecap="round"/></svg>`;
+
+/* ================= the page ================= */
+const PAGE_MS=[24000,6000,6000,6000], TP_MS=6000;  /* Power long enough for all four totals periods */
+const PAGES=['Power','Battery','Panels','Week'];
+const q=new URLSearchParams(location.hash.slice(1));
+const state={d:q.get('d')||'all',s:q.get('s')||'sunny',t:q.get('t')==='light'?'light':'dark',p:+(q.get('p')||0)%4,pn:0,
+  rot:q.get('r')!=='0',tp:0,full:q.get('f')==='1'};
+if(!['touch','tablet','phone','all'].includes(state.d))state.d='all';
+if(!SCEN[state.s])state.s='sunny';
+
+function header(m){
+  const chip=(n,bad)=>`<span class="chip${bad?' bad':''}"><i></i>${n} ${bad?'offline':'live'}</span>`;
+  return `<div class="hdr">${LOGO}<span class="ttl">Home energy</span><div class="chips">${chip('Enphase')}${chip('aGate',m.stale)}${chip('Tempest')}</div>
+    <div class="when">${DATE}<b>${clock(m.sc.now)}</b></div></div>`;
+}
+const banner=m=>m.alert?`<div class="banner ${m.alert.level}" role="status">${ico(m.alert.icon)}<b>${m.alert.title}</b><span>${m.alert.text}</span></div>`:'';
+function tiles(m){
+  const t=(k,label,num,unit,c1,c2,o={})=>`<section class="card tile${o.cls?' '+o.cls:''}" style="--ec:${COL[k]}">
+    <div class="th"><span class="badge">${ico(k==='excess'?'excess':k)}</span>${label}${o.tag||''}</div>
+    <div class="tv${o.pos?' pos':''}">${num}<small>${unit}</small></div>
+    <div class="ts${o.st?' st':''}">${c1}</div><div class="ts">${c2}</div>${o.meter||''}</section>`;
+  let grid;
+  if(m.outage) grid=t('grid','Grid','Down','',`Out since ${clock(m.sc.outageFrom)}`,'Home on solar + battery',{cls:'crit',tag:'<span class="tag down">Outage</span>',st:true});
+  else{
+    const dir=m.grid<-.05?['out','Exporting']:m.grid>.05?['in','Importing']:['idle','Idle'];
+    grid=t('grid','Grid',kw(m.grid),'kW',`Today ${k1(m.impKwh)} kWh in`,`${k1(m.expKwh)} kWh out`,{tag:`<span class="tag ${dir[0]}">${dir[1]}</span>`});
+  }
+  return `<div class="tiles">
+    ${t('solar','Solar',kw(m.solar),'kW',`${k1(m.solarKwh)} kWh today`,m.solar<.05?'Asleep until sunrise':`Peak ${kw(m.peak.solar)} kW at ${clock(m.peak.t)}`)}
+    ${t('home','Home',kw(m.home),'kW',`${k1(m.homeKwh)} kWh today`,m.stale?'Estimated from Enphase':`${m.selfPct}% self-powered`)}
+    ${grid}
+    ${t('batt','Battery',String(Math.round(m.soc)),'%',m.bState,m.bEta,{cls:m.stale?'dim':'',st:m.stale,meter:`<div class="meter"><i style="width:${m.soc.toFixed(0)}%"></i></div>`})}
+    ${t('excess','Excess today',sgn(m.excess),'kWh',`Solar ${k1(m.solarKwh)} − home ${k1(m.homeKwh)}`,m.excess>=.05?'More made than used':'Used more than made',{pos:m.excess>=.05})}
+  </div>`;
+}
+function totInner(m){
+  const p=m.totals[state.tp], ex=p.solar-p.home, pos=ex>=.05;
+  const row=(c,l,v,u,cls='')=>`<div class="row"><span class="rl">${c?`<i style="background:${c}"></i>`:''}${l}</span><b${cls?` class="${cls}"`:''}>${v}<small>${u}</small></b></div>`;
+  const dots=m.totals.map((t,i)=>`<button class="tdot${i===state.tp?' on':''}" data-tp="${i}" aria-label="Show ${t.title.toLowerCase()}"></button>`).join('');
+  return `<div class="ch"><h3>${p.title}${p.range?` <span class="rng">· ${p.range}</span>`:''}</h3><div class="tdots">${dots}</div></div><div class="rows">
+    ${row(COL.solar,'Solar produced',kv(p.solar),'kWh')}${row(COL.home,'Home used',kv(p.home),'kWh')}
+    ${row(pos?'var(--good)':'var(--muted)','Excess',sgnk(ex),'kWh',pos?'pos':'')}
+    ${row(COL.grid,'Bought from grid',kv(p.imp),'kWh')}${row(COL.grid,'Sold to grid',kv(p.exp),'kWh')}${row('var(--muted)','Self-powered',p.self,'%')}</div>`;
+}
+const rowsCard=(title,rows)=>`<section class="card"><div class="ch"><h3>${title}</h3></div><div class="rows">${rows.map(([l,v,u,c])=>`<div class="row"><span class="rl">${l}</span><b${c?` class="${c}"`:''}>${v}<small>${u||''}</small></b></div>`).join('')}</div></section>`;
+const PAGE_BODY=[
+  m=>`<section class="card"><div class="ch"><h3>Power today</h3><div class="legend"><span class="key"><i style="background:${COL.solar}"></i>Solar <b>${kw(m.solar)} kW</b></span><span class="key"><i style="background:${COL.home}"></i>Home <b>${kw(m.home)} kW</b></span><span class="key"><i class="dash"></i>Expected for the sunlight</span></div></div><div class="chart" data-chart="power"></div></section>
+     <section class="card tot" data-tot style="--tpd:${TP_MS}ms">${totInner(m)}</section>`,
+  m=>`<section class="card"><div class="ch"><h3>Battery charge today</h3><div class="legend"><span class="key"><b>${Math.round(m.soc)}%</b> ${m.stale?'at last reading':'now'}</span></div></div><div class="chart" data-chart="soc"></div></section>
+     <section class="card"><div class="ch"><h3>${m.outage?'Backup remaining':'If the grid goes down'}</h3></div>
+       <div class="figs"><div class="fig"><b>${hrs(m.backup.now)}<small>h</small></b><span>at current use</span></div><div class="fig"><b>${hrs(m.backup.avg)}<small>h</small></b><span>at today’s average</span></div><div class="fig"><b>${hrs(m.backup.peak)}<small>h</small></b><span>at peak use</span></div></div>
+       <div class="foot">${m.stale?`From the last battery reading, ${clock(m.sc.offlineFrom)}.`:`Worst case: assumes no solar, and keeps ${FLOOR}% back.`}</div></section>`,
+  m=>{const med=[...m.panels].sort((a,b)=>a-b)[12], asleep=m.solar<.05;
+     const cells=m.panels.map((w,i)=>{const low=!asleep&&w<med*.6;
+       return `<div class="pn${low?' low':''}"><span>${low?'Panel '+(i+1)+' · low':'Panel '+(i+1)}</span><b>${w}<small>W</small></b><div class="meter"><i style="width:${Math.min(100,w/300*100).toFixed(0)}%"></i></div></div>`}).join('');
+     const chk=m.check.pct==null?['Paused','while off-grid','']:[m.check.pct+'%','of what this sunlight allows',m.check.state];
+     return `<section class="card"><div class="ch"><h3>Solar panels right now</h3><div class="legend"><span class="key">24 panels</span></div></div><div class="panels">${cells}</div></section>
+       <section class="card"><div class="ch"><h3>Solar check</h3></div><div class="big ${chk[2]}">${chk[0]}</div><div class="ts">${chk[1]}</div>
+       <div class="rows">${[['Reporting','24','of 24'],['Typical panel',med,'W'],asleep?['Status','Asleep','until sunrise']:['Needs a look','Panel 8','low output']].map(([l,v,u])=>`<div class="row"><span class="rl">${l}</span><b>${v}<small>${u}</small></b></div>`).join('')}</div></section>`},
+  m=>{const ws=m.week.reduce((a,d)=>a+d.solar,0), wh=m.week.reduce((a,d)=>a+d.home,0), best=m.week.reduce((a,d)=>d.solar>a.solar?d:a);
+     return `<section class="card"><div class="ch"><h3>Last 7 days</h3><div class="legend"><span class="key"><i style="background:${COL.solar}"></i>Solar produced</span><span class="key"><i style="background:${COL.home}"></i>Home used</span></div></div><div class="chart" data-chart="week"></div></section>
+       ${rowsCard('7-day totals',[['Solar produced',Math.round(ws),'kWh'],['Home used',Math.round(wh),'kWh'],['Excess',sgn(ws-wh,0),'kWh',ws>wh?'pos':''],['Best solar day',best.d,k1(best.solar)+' kWh'],['Days fully self-powered','5','of 7']])}`},
+];
+function wxStrip(m){
+  const w=m.sc.wx, day=m.last.sun>20, it=(ic,html,cls='')=>`<span class="wi">${ico(ic,cls)}<span>${html}</span></span>`;
+  const chk=m.check.pct==null?'Solar check <b>paused</b> while off-grid':`Solar <b>${m.check.pct}%</b> of what ${day?'this':'today’s'} sunlight allows`;
+  return `<section class="card wx" aria-label="Weather from the Tempest station">
+    ${it(w.icon,`<b>${w.temp}°F</b> ${w.cond}`)}${it('wind',w.wind)}${it('drop',w.rain)}
+    ${w.strike?it('bolt',`Lightning <b>${w.strike[0]}</b> away`,'warning'):it('bolt','No lightning')}
+    ${it('solar',day?`<b>${Math.round(m.last.sun)} W/m²</b> · UV ${w.uv}`:'Sun down')}
+    <span class="wi chk">${ico(m.check.icon,m.check.state)}<span>${chk}</span></span></section>`;
+}
+function page(m,size,s){
+  const p=size==='narrow'?state.pn:state.p, run=state.rot&&size!=='narrow';
+  const pills=PAGES.map((n,i)=>`<button class="pg${run?' run':''}" data-page="${i}"${i===p?' aria-current="true"':''}>${n}</button>`).join('');
+  const pager=`<nav class="pager" aria-label="Pages">${pills}</nav>`;
+  const body=`<div class="page">${PAGE_BODY[p](m)}</div>`;
+  return `<div class="kp ${size}" style="--s:${s};--rot:${PAGE_MS[p]}ms">${header(m)}${banner(m)}${tiles(m)}
+    <div class="rot">${size==='narrow'?pager+body:body+pager}</div>${wxStrip(m)}</div>`;
+}
+
+/* ================= charts (drawn at the card's real size) ================= */
+function lineChart(el,cfg){
+  const W=el.clientWidth,H=el.clientHeight, fs=parseFloat(getComputedStyle(el).fontSize), tf=fs*.75;
+  const mL=tf*3.4,mR=tf*.6,mT=tf*.7,mB=tf*1.9,pw=W-mL-mR,ph=H-mT-mB;
+  if(pw<20||ph<20){el.innerHTML='';return}
+  const x=t=>mL+pw*t/24, y=v=>mT+ph*(1-v/cfg.yMax), sw=Math.max(1.5,fs*.16);
+  const ticks=ph<tf*9?cfg.yTicks.filter((_,i)=>i%2===0):cfg.yTicks;
+  let s=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${cfg.aria}" font-size="${tf}" font-family="inherit">`;
+  for(const v of ticks){ if(v>0) s+=`<line stroke="var(--gridline)" x1="${mL}" x2="${W-mR}" y1="${y(v)}" y2="${y(v)}"/>`;
+    s+=`<text fill="var(--muted)" x="${mL-tf*.6}" y="${y(v)+tf*.35}" text-anchor="end">${cfg.yFmt(v)}</text>`}
+  s+=`<line stroke="var(--axis)" x1="${mL}" x2="${W-mR}" y1="${y(0)}" y2="${y(0)}"/>`;
+  for(const [t,l,a] of [[6,'6 AM','middle'],[12,'12 PM','middle'],[18,'6 PM','middle']]) s+=`<text fill="var(--muted)" x="${x(t)}" y="${H-tf*.4}" text-anchor="${a}">${l}</text>`;
+  if(cfg.ref) s+=`<line stroke="var(--muted)" stroke-dasharray="4 4" x1="${mL}" x2="${W-mR}" y1="${y(cfg.ref.v)}" y2="${y(cfg.ref.v)}"/><text fill="var(--muted)" x="${W-mR}" y="${y(cfg.ref.v)-tf*.4}" text-anchor="end">${cfg.ref.label}</text>`;
+  s+=`<line stroke="var(--axis)" stroke-dasharray="2 4" x1="${x(cfg.now)}" x2="${x(cfg.now)}" y1="${mT}" y2="${y(0)}"/>`;
+  for(const se of cfg.series){
+    const d=se.data.map((v,i)=>`${i?'L':'M'}${x(i*DT).toFixed(1)} ${y(v).toFixed(1)}`).join('');
+    if(se.dash){s+=`<path fill="none" stroke="var(--muted)" stroke-width="${sw*.8}" stroke-dasharray="${sw*3} ${sw*2.5}" d="${d}"/>`;continue}
+    const lx=x((se.data.length-1)*DT), lv=se.data[se.data.length-1];
+    s+=`<path fill="${se.color}" fill-opacity=".14" d="${d}L${lx.toFixed(1)} ${y(0)}L${x(0)} ${y(0)}Z"/><path fill="none" stroke="${se.color}" stroke-width="${sw}" stroke-linejoin="round" d="${d}"/>`;
+    s+=`<circle cx="${lx}" cy="${y(lv)}" r="${sw*2}" fill="${se.color}"/>`;
+  }
+  el.innerHTML=s+'</svg>';
+}
+function barChart(el,m){
+  const W=el.clientWidth,H=el.clientHeight, fs=parseFloat(getComputedStyle(el).fontSize), tf=fs*.75;
+  const mL=tf*3.4,mR=tf*.6,mT=tf*1.4,mB=tf*1.9,pw=W-mL-mR,ph=H-mT-mB,yMax=50;
+  if(pw<20||ph<20){el.innerHTML='';return}
+  const y=v=>mT+ph*(1-v/yMax), band=pw/m.week.length, bw=Math.min(band*.32,fs*1.6);
+  const bar=(bx,v,c)=>{const y1=y(v),y0=y(0),r=Math.min(bw/4,(y0-y1)/2);
+    return `<path fill="${c}" d="M${bx} ${y0}V${y1+r}Q${bx} ${y1} ${bx+r} ${y1}H${bx+bw-r}Q${bx+bw} ${y1} ${bx+bw} ${y1+r}V${y0}Z"/>`};
+  let s=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Solar produced and home use per day for the last seven days" font-size="${tf}" font-family="inherit">`;
+  for(const v of (ph<tf*9?[0,25,50]:[0,10,20,30,40,50])){ if(v>0) s+=`<line stroke="var(--gridline)" x1="${mL}" x2="${W-mR}" y1="${y(v)}" y2="${y(v)}"/>`;
+    s+=`<text fill="var(--muted)" x="${mL-tf*.6}" y="${y(v)+tf*.35}" text-anchor="end">${v===50?'50 kWh':v}</text>`}
+  m.week.forEach((d,i)=>{const cx=mL+band*(i+.5);
+    s+=bar(cx-bw-1,d.solar,COL.solar)+bar(cx+1,d.home,COL.home);
+    s+=`<text fill="${d.today?'var(--ink)':'var(--muted)'}" font-weight="${d.today?700:400}" x="${cx}" y="${H-tf*.4}" text-anchor="middle">${d.d}</text>`;
+    if(d.today) s+=`<text fill="var(--ink)" x="${cx-1}" y="${y(Math.max(d.solar,d.home))-tf*.5}" text-anchor="middle">${k1(d.solar)} · ${k1(d.home)}</text>`});
+  el.innerHTML=s+`<line stroke="var(--axis)" x1="${mL}" x2="${W-mR}" y1="${y(0)}" y2="${y(0)}"/></svg>`;
+}
+const CHARTS={
+  power:(el,m)=>lineChart(el,{aria:'Solar production and home use today, in kilowatts',now:m.sc.now,yMax:8,yTicks:[0,2,4,6,8],yFmt:v=>v===8?'8 kW':String(v),
+    series:[{dash:true,data:m.pts.map(p=>p.ex)},{color:COL.solar,data:m.pts.map(p=>p.solar)},{color:COL.home,data:m.pts.map(p=>p.home)}]}),
+  soc:(el,m)=>{const pts=m.stale?m.pts.filter(p=>p.t<=m.sc.offlineFrom):m.pts;
+    lineChart(el,{aria:'Battery charge today, in percent',now:m.sc.now,yMax:100,yTicks:[0,25,50,75,100],yFmt:v=>v+'%',ref:{v:RESERVE,label:`Reserve ${RESERVE}%`},series:[{color:COL.batt,data:pts.map(p=>p.soc)}]})},
+  week:barChart,
+};
+
+/* ================= screens ================= */
+const DEV={touch:{w:1280,h:800,name:'Touchscreen',sub:'10–16 inch, 1280 × 800'},tablet:{w:820,h:1180,name:'Tablet',sub:'upright, 820 × 1180'},phone:{w:390,h:844,name:'Phone',sub:'390 × 844'}};
+function sizeOf(W,H){
+  if(W<600) return {size:'narrow',s:Math.min(1.15,Math.max(.85,W/390))};
+  if(W<1000&&H>W*1.05) return {size:'mid',s:Math.min(1.4,W/820)};
+  return {size:'wide',s:Math.max(.6,Math.min(W/1280,H/800))};
+}
+let M=null;
+function draw(screen,W,H){
+  const {size,s}=sizeOf(W,H);
+  screen.classList.toggle('scroll',size==='narrow');
+  screen.innerHTML=page(M,size,s);
+  screen.querySelectorAll('[data-chart]').forEach(el=>CHARTS[el.dataset.chart](el,M));
+}
+function screens(){return [...document.querySelectorAll('.screen')]}
+function renderAll(){
+  document.documentElement.dataset.theme=state.t;
+  M=model(state.s);
+  document.body.classList.toggle('full',state.full);  /* before drawing: the charts measure the screen */
+  if(state.full){const f=document.getElementById('full');f.innerHTML='<div class="screen" style="width:100%;height:100%"></div>';draw(f.firstChild,innerWidth,innerHeight)}
+  else{
+    const st=document.getElementById('stage'), keys=state.d==='all'?['touch','tablet','phone']:[state.d];
+    const avail=st.clientWidth-32, gap=26, pad=keys.map(k=>k==='phone'?24:20);
+    let k;
+    if(keys.length>1){const fixed=pad.reduce((a,b)=>a+b,0)+gap*(keys.length-1), sumW=keys.reduce((a,key)=>a+DEV[key].w,0);
+      k=Math.min(1,(avail-fixed)/sumW); if(k<.42)k=Math.min(1,(avail-24)/DEV.touch.w)}
+    else{const d=DEV[keys[0]], vh=innerHeight-document.querySelector('.rb').offsetHeight-80; k=Math.min(1,(avail-24)/d.w,Math.max(.5,vh/d.h))}
+    st.innerHTML=keys.map(key=>{const d=DEV[key];
+      return `<figure class="dev ${key}"><div class="bezel"><div class="holder" style="width:${d.w*k}px;height:${d.h*k}px"><div class="screen" data-dev="${key}" style="width:${d.w}px;height:${d.h}px;transform:scale(${k})"></div></div></div>
+        <figcaption><b>${d.name}</b> · ${d.sub}</figcaption></figure>`}).join('');
+    for(const sc of screens()){const d=DEV[sc.dataset.dev];draw(sc,d.w,d.h)}
+  }
+  document.querySelectorAll('.rb .seg').forEach(seg=>seg.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(state[seg.dataset.k]===b.dataset.v))));
+  document.getElementById('rot').checked=state.rot;
+  const h=new URLSearchParams({d:state.d,s:state.s,t:state.t});
+  if(state.p)h.set('p',state.p); if(!state.rot)h.set('r','0'); if(state.full)h.set('f','1');
+  history.replaceState(null,'','#'+h);
+  schedule();
+}
+function updateTotals(){for(const el of document.querySelectorAll('[data-tot]'))el.innerHTML=totInner(M)}
+let rotT=null, totT=null;
+const still=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+function schedule(){
+  clearTimeout(rotT); clearInterval(totT);
+  if(still())return;
+  if(state.rot) rotT=setTimeout(()=>{state.p=(state.p+1)%4; if(state.p===0)state.tp=0; renderAll()},PAGE_MS[state.p]);
+  totT=setInterval(()=>{if(document.querySelector('[data-tot]:hover'))return;state.tp=(state.tp+1)%4;updateTotals()},TP_MS);
+}
+
+/* ================= controls ================= */
+document.getElementById('rb-logo').innerHTML=LOGO;
+document.querySelectorAll('.rb .seg').forEach(seg=>seg.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;state[seg.dataset.k]=b.dataset.v;renderAll()}));
+document.getElementById('rot').addEventListener('change',e=>{state.rot=e.target.checked;renderAll()});
+document.addEventListener('click',e=>{
+  const pg=e.target.closest('[data-page]');
+  if(pg){if(pg.closest('.kp.narrow'))state.pn=+pg.dataset.page;else state.p=+pg.dataset.page;renderAll();return}
+  const d=e.target.closest('[data-tp]'), c=e.target.closest('[data-tot]');
+  if(d||c){state.tp=d?+d.dataset.tp:(state.tp+1)%4;updateTotals();schedule()}
+});
+function setFull(on){state.full=on;renderAll();
+  if(on&&document.documentElement.requestFullscreen)document.documentElement.requestFullscreen().catch(()=>{});
+  if(!on&&document.fullscreenElement)document.exitFullscreen().catch(()=>{})}
+document.getElementById('go-full').addEventListener('click',()=>setFull(true));
+document.getElementById('exit').addEventListener('click',()=>setFull(false));
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&state.full)setFull(false)});
+let exitT=null;
+const showExit=()=>{if(!state.full)return;document.body.classList.add('showexit');clearTimeout(exitT);exitT=setTimeout(()=>document.body.classList.remove('showexit'),3000)};
+document.addEventListener('pointermove',showExit);
+document.addEventListener('pointerdown',showExit);
+let rz=null;
+addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(renderAll,150)});
+renderAll();
+</script>
+</body>
+</html>

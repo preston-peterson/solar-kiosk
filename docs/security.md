@@ -32,6 +32,7 @@ same files sit in `~/.config/solar-kiosk/` and `~/.local/state/solar-kiosk/`.)
 |---|---|---|
 | `/var/lib/solar-kiosk/config/solar-kiosk/secrets.toml` | The Enphase token, or the Enphase email and password if you chose those instead; the FranklinWH email and password, if you chose the FranklinWH account | Only the `solar-kiosk` user (file mode 600) |
 | `/var/lib/solar-kiosk/config/solar-kiosk/auth.json` | The settings password **as a scrypt hash** (never the password), and the current sign-in key | Only `solar-kiosk` (600) |
+| `/var/lib/solar-kiosk/state/solar-kiosk/history.sqlite` | The energy history: 5-minute averages of solar, home use, grid, battery and sunlight for about a year, and a total for each day. No logins. | Only `solar-kiosk` (inside its 700 folder) |
 | `/var/lib/solar-kiosk/state/solar-kiosk/enphase-token` | Only with an Enphase email and password: the token Enphase issued, cached so the app doesn't sign in to Enphase on every start. Deleted when you switch to a token. | Only `solar-kiosk` (600) |
 | `/var/lib/solar-kiosk/config/solar-kiosk/config.toml` | The gateway's and the aGate's addresses, serial numbers, units: no passwords | Only `solar-kiosk` (inside its 700 folder) |
 
@@ -53,7 +54,7 @@ readable by other users. Files are replaced whole, so a power cut can't leave on
 
 | Who | Can |
 |---|---|
-| Anyone on your home network | View the solar page: live power, today's totals, weather. See the settings page's password prompt. |
+| Anyone on your home network | View the solar page: live power, today's chart, the totals for today, this week, month and year, the last 7 days, and the weather. See the settings page's password prompt. |
 | Someone with the settings password | Change the logins and other settings. They still can't see saved passwords: the page only says one is saved. |
 | Someone at the Pi's own screen | Reset the settings password (see below). |
 | Someone with administrator rights on the Pi, or its SD card | Everything, including reading the Enphase and FranklinWH logins. |
@@ -148,7 +149,7 @@ looking after it.
 **3. Anyone on your network can view the solar page.**
 
 - **Risk:** energy use hints at when people are home or away, and the page shows it to everyone on your
-  network.
+  network: today's power chart and the last 7 days, as well as right now.
 - **Why it's acceptable:** viewing is the point: family members' computers and the kiosk screen shouldn't
   need a password just to look. Everyone on your network is someone you let on.
 - **To reduce it:** keep guests on a guest network that can't reach your other devices.

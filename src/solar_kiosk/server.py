@@ -22,7 +22,7 @@ from typing import Any
 import segno
 from aiohttp import web
 
-from . import __version__, checks
+from . import __version__, checks, combine
 from . import config as cfg
 from .auth import Auth, AuthError
 from .enphase_token import read_token, reminder, unusable
@@ -201,6 +201,31 @@ class App:
                 out.append(f"Can't read the aGate: {s.franklin_error}")
         return out
 
+    def devices(self) -> dict:
+        """Which devices the page should expect readings from."""
+        if self.mode == "demo" or self.config is None:
+            return {"enphase": True, "franklin": True, "tempest": True}
+        c = self.config
+        return {"enphase": c.enphase is not None, "franklin": c.franklin is not None, "tempest": c.tempest.enabled}
+
+    def backup(self) -> dict | None:
+        """Hours the battery would last in an outage, at current use, today's average and today's peak."""
+        s = self.snapshot
+        if s is None or s.franklin is None:
+            return None
+        avg = None
+        if s.today is not None:
+            start = s.today.since or s.time.replace(hour=0, minute=0, second=0, microsecond=0)
+            hours = (s.time - start).total_seconds() / 3600
+            avg = s.today.home_kwh * 1000 / hours if hours >= 0.5 else None
+        return combine.backup(s.soc_pct, s.franklin.capacity_wh, s.home.watts, avg,
+                              s.today.peak_home_w if s.today else None)
+
+    def history(self) -> dict | None:
+        if self._poller is None or self.snapshot is None:
+            return None
+        return self._poller.store.history(self.snapshot.time)
+
     def settings_view(self) -> dict:
         """The current settings for the setup page, without any passwords."""
         c = self.config or cfg.Config()
@@ -374,8 +399,13 @@ def make_web_app(app: App) -> web.Application:
     async def now(request):
         return reply({"mode": app.mode, "demo": app.demo if app.mode == "demo" else None,
                       "attention": app.attention(), "setup_address": f"{app._address()}:{app.port}",
-                      "units": app.config.units if app.config else "us",
+                      "units": app.config.units if app.config else "us", "devices": app.devices(),
+                      "backup": app.backup(),
                       "snapshot": dataclasses.asdict(app.snapshot) if app.snapshot else None})
+
+    @routes.get("/api/history")
+    async def history(request):  # today's chart, the last 7 days and the totals: as public as the solar page
+        return reply(app.history())
 
     @routes.get("/api/setup/state")
     async def state(request):

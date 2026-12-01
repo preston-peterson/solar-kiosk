@@ -53,6 +53,32 @@ async def paired(client, app):
     assert r == {"ok": True}
 
 
+def test_the_page_gets_today_backup_and_history(tmp_path):
+    async def test(client, app):
+        d = await (await client.get("/api/now")).json()
+        assert d["devices"] == {"enphase": True, "franklin": True, "tempest": True}
+        today = d["snapshot"]["today"]
+        assert today["home_kwh"] > 1 and today["solar_kwh"] > 1  # the demo has been running since midnight
+        assert d["backup"]["usable_kwh"] > 0 and len(d["backup"]["hours"]) == 3
+        h = await (await client.get("/api/history")).json()
+        assert len(h["series"]) > 100 and h["series"][0]["h"] == 0  # every 5 minutes since midnight
+        assert len(h["week"]) == 7 and all(day["solar_kwh"] for day in h["week"])
+        assert [p["period"] for p in h["totals"]] == ["today", "week", "month", "year"]
+        assert h["totals"][3]["solar_kwh"] > h["totals"][2]["solar_kwh"] > today["solar_kwh"] * 0.99
+        page = await (await client.get("/")).text()
+        assert "Home energy" in page and "/api/history" in page
+
+    with_client(tmp_path, test)
+
+
+def test_live_devices_follow_the_settings(tmp_path):
+    async def test(client, app):
+        d = await (await client.get("/api/now")).json()
+        assert d["mode"] == "live" and d["devices"] == {"enphase": False, "franklin": True, "tempest": True}
+
+    with_client(tmp_path, test, setup=True)
+
+
 def test_demo_until_set_up(tmp_path):
     async def test(client, app):
         d = await (await client.get("/api/now")).json()

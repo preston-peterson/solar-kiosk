@@ -61,6 +61,19 @@ def grid(enphase: EnphaseReading | None, franklin: FranklinReading | None) -> Va
     return Value(None)
 
 
+BACKUP_FLOOR_PCT = 5  # in an outage, assume the battery runs down to about this, not to empty
+
+
+def backup(soc_pct: float | None, capacity_wh: float | None, *loads_w: float | None) -> dict | None:
+    """How long the battery would keep the home going if the grid went down now, assuming no solar: hours at
+    each load given (current use, today's average, today's peak). None when the battery's size isn't known."""
+    if soc_pct is None or not capacity_wh:
+        return None
+    usable_wh = max(0.0, soc_pct - BACKUP_FLOOR_PCT) / 100 * capacity_wh
+    return {"usable_kwh": round(usable_wh / 1000, 2), "floor_pct": BACKUP_FLOOR_PCT,
+            "hours": [round(usable_wh / w, 2) if w and w > 0 else None for w in loads_w]}
+
+
 def solar_today(
     counter_kwh: float | None,
     counter_since: datetime | None,

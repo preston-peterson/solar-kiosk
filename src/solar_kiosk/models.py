@@ -44,6 +44,7 @@ class FranklinReading:
     home_today_kwh: float | None = None  # the aGate's own daily totals, reset at local midnight
     solar_today_kwh: float | None = None
     off_grid: bool | None = None
+    capacity_wh: float | None = None  # the battery's size, when the source says
 
 
 @dataclass(frozen=True)
@@ -76,6 +77,18 @@ class Value:
 
 
 @dataclass(frozen=True)
+class EnergyToday:
+    """Today's energy so far, in kWh, added up from the readings (see store.py)."""
+
+    solar_kwh: float
+    home_kwh: float
+    import_kwh: float
+    export_kwh: float
+    since: datetime | None = None  # set when these cover only part of today
+    peak_home_w: float | None = None  # the highest 5-minute average of home use today
+
+
+@dataclass(frozen=True)
 class Snapshot:
     """Everything known at one poll: each source's reading or error, plus the combined figures."""
 
@@ -96,3 +109,4 @@ class Snapshot:
     franklin_error: str | None
     franklin_updated: datetime | None
     weather: WeatherReading | None
+    today: EnergyToday | None = None

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any, Protocol, TypeVar
 
@@ -12,6 +13,7 @@ from . import combine
 from .daily import DailySolar
 from .models import EnphaseReading, FranklinReading, Snapshot
 from .sources.tempest import TempestState
+from .store import Store
 
 log = logging.getLogger(__name__)
 
@@ -55,8 +57,10 @@ class Poller:
         franklin_missing: str = "Not configured",
         clock: Callable[[], datetime] = lambda: datetime.now().astimezone(),
         before_tick: Callable[[], Any] | None = None,
+        store: Store | None = None,
     ) -> None:
         self.enphase, self.franklin, self.tempest, self.daily = enphase, franklin, tempest, daily
+        self.store = store or Store(None)  # today's energy and the history for the charts
         self.interval_s = interval_s
         min_franklin = getattr(franklin, "min_interval_s", 0)
         self.franklin_interval = timedelta(seconds=max(franklin_interval_s, min_franklin, interval_s))
@@ -102,7 +106,7 @@ class Poller:
             day = self.daily.update(e.solar_lifetime_wh, solar.watts if solar.watts is not None else e.solar_w, now)
             counter_kwh, counter_since, peak_w, peak_time = day.kwh, day.since, day.peak_w, day.peak_time
         today_kwh, today_since = combine.solar_today(counter_kwh, counter_since, f)
-        return Snapshot(
+        snapshot = Snapshot(
             time=now,
             solar=solar,
             home=combine.home(e, f),
@@ -121,6 +125,7 @@ class Poller:
             franklin_updated=self._franklin_updated,
             weather=self.tempest.weather() if self.tempest else None,
         )
+        return replace(snapshot, today=self.store.add(snapshot))
 
     def _log_change(self, name: str, error: str | None) -> None:
         if self._errors.get(name, "") != error:
@@ -150,3 +155,4 @@ class Poller:
         for source in (self.enphase, self.franklin):
             if source is not None:
                 await source.close()
+        self.store.close()

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -12,15 +13,20 @@ from .discover import FoundGateway, find_enphase
 from .poller import Poller
 from .sources import tempest
 from .sources.tempest import TempestState
+from .store import Store
 
 
 def build_demo(scenario: str = "sunny", speed: float = 1.0, interval: float = 15) -> Poller:
-    from .sources.demo import DemoEnphase, DemoFranklin, DemoSystem
+    from .sources.demo import DemoEnphase, DemoFranklin, DemoSystem, past_days
 
     system = DemoSystem(scenario, speed=speed)
     weather = TempestState(clock=system.clock)
     daily = DailySolar(None)
     daily.update(system.midnight_lifetime_wh, 0.0, system.midnight)  # as if running since midnight
+    for ts, v in system.samples:  # and the morning's peak
+        daily.update(system.midnight_lifetime_wh, v["solar_w"], datetime.fromtimestamp(ts, system.midnight.tzinfo))
+    store = Store(None)  # made-up history, in memory only
+    store.prefill([*past_days(system), system.today()], system.samples[:-1])
 
     def broadcast() -> None:
         for msg in system.tempest_messages():
@@ -34,6 +40,7 @@ def build_demo(scenario: str = "sunny", speed: float = 1.0, interval: float = 15
         interval_s=interval,
         clock=system.clock,
         before_tick=broadcast,
+        store=store,
     )
 
 
@@ -78,6 +85,7 @@ async def build_live(c: cfg.Config, config_path: Path | None = None, interval: f
         franklin=franklin,
         tempest=weather,
         daily=DailySolar(c.state_dir / "solar-baseline.json"),
+        store=Store(c.state_dir / "history.sqlite"),
         interval_s=interval or (c.enphase.poll_s if c.enphase else 15),
         franklin_interval_s=c.franklin.poll_s if c.franklin else cfg.CLOUD_POLL_S,
         enphase_missing=c.enphase_missing,

@@ -44,7 +44,7 @@ def agate_map(*, base=0, soc_raw=620, battery=-1000, ac=-2100, solar=4300, home_
     put(address, common)
     address += 68
     model(701, 155, o4=3, o5=1, o10=ac, o16=2401, o114=-1, o116=0)
-    model(713, 9, o4=soc_raw, o8=-1)
+    model(713, 9, o2=3000, o4=soc_raw, o7=1, o8=-1)  # 30 kWh, as on an aGate X with two aPower 2s
     model(714, 20, o6=battery, o17=0)
     model(502, 30, o23=solar, o4=0)
     put(address, [0xFFFF, 0])
@@ -111,7 +111,7 @@ def test_reads_everything():
     assert (d.maker, d.model, d.firmware, d.serial) == ("FranklinWH", "aGate X-20", "V12R02B85D00", SERIAL)
     assert (d.soc_pct, d.battery_w, d.ac_w, d.solar_w, d.home_w) == (62.0, -1000, -2100, 4300, 1200)
     assert (d.connected, d.inverter_state, d.grid_v, d.solar_lifetime_wh) == (1, 3, 240.1, 15_882_870)
-    assert d.solar_module_w == 4300 and d.home_coarse_w == 1200
+    assert d.solar_module_w == 4300 and d.home_coarse_w == 1200 and d.capacity_wh == 30000
 
 
 def test_only_ever_reads():
@@ -170,6 +170,7 @@ def test_reading_for_the_screen():
     r = am.reading_from_agate(d)
     assert (r.soc_pct, r.battery_w, r.grid_w, r.solar_w, r.home_w) == (62.0, -1000, -2100 * am.GRID_SIGN, 4300, 1200)
     assert r.off_grid is None  # not trusted until seen during a real outage
+    assert r.capacity_wh == 30000
 
 
 def test_the_reader_remembers_the_layout_and_looks_again_after_a_failure():

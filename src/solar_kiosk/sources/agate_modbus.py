@@ -10,7 +10,7 @@ Where the values are:
 - the SunSpec 2 models, laid out as in the SunSpec Alliance's model definitions (offsets count from the
   model's ID register, as in its JSON files):
   - 1, common: maker, model, firmware, serial number
-  - 713, storage capacity: battery charge (SoC)
+  - 713, storage capacity: the battery's size (WHRtg) and charge (SoC)
   - 714, DC measurement: battery power (DCW), + while discharging
   - 701, AC measurement: grid power (W, + while importing) and grid connection (ConnSt)
 - FranklinWH's own registers, as measured by the community project franklinwh-modbus (MIT):
@@ -157,6 +157,7 @@ class AGateData:
     firmware: str = ""
     serial: str = ""
     soc_pct: float | None = None  # model 713 SoC
+    capacity_wh: float | None = None  # model 713 WHRtg
     battery_w: float | None = None  # model 714 DCW, + while discharging
     ac_w: float | None = None  # model 701 W, as the aGate reports it
     connected: int | None = None  # model 701 ConnSt: 0 disconnected, 1 connected
@@ -178,6 +179,7 @@ async def _read_models(client: ModbusClient, d: AGateData, models: dict[int, int
         r = await client.read(a, 9)
         d.raw["713"] = r
         d.soc_pct = scaled(u16(r[4]), s16(r[8]))
+        d.capacity_wh = scaled(u16(r[2]), s16(r[7]))
     if (a := models.get(714)) is not None:
         r = await client.read(a, 20)
         d.raw["714"] = r
@@ -247,6 +249,7 @@ def reading_from_agate(d: AGateData) -> FranklinReading:
         grid_w=None if d.ac_w is None else GRID_SIGN * d.ac_w,
         solar_w=d.solar_w if d.solar_w is not None else d.solar_module_w,
         off_grid=None,  # not trusted until confirmed during a real outage
+        capacity_wh=d.capacity_wh,
     )
 
 
