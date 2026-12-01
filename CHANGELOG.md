@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-01
+
+The solar page now has its finished design: five figures always on screen, and four pages that take turns
+below them, with charts of today and the last week. The app now keeps an energy history on the Pi, so it can
+show totals for today, this week, this month and this year.
+
 ### Added
 
 - The solar page in its chosen design (see `docs/mockups/kiosk-mix.html`):
@@ -88,6 +94,7 @@ simple placeholder while its final layout is chosen.
   then publishes a release with the wheel, the source archive, the locked requirements, `install.sh` and
   `SHA256SUMS`.
 
-[Unreleased]: https://github.com/preston-peterson/solar-kiosk/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/preston-peterson/solar-kiosk/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/preston-peterson/solar-kiosk/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/preston-peterson/solar-kiosk/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/preston-peterson/solar-kiosk/releases/tag/v0.1.0
