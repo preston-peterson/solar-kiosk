@@ -19,13 +19,14 @@ def watts(w: float | None) -> str:
 
 
 def grid_direction(samples: list[AGateData]) -> tuple[str, float | None, float | None]:
-    """Which way round model 701's AC power is: does solar + battery + AC add up to the home load, or
-    solar + battery - AC? Returns a verdict and each guess's average miss, in watts."""
-    usable = [d for d in samples if None not in (d.solar_w, d.battery_w, d.ac_w, d.home_w)]
+    """Which way round model 701's AC power is: does solar + battery + AC add up to the aGate's own home figure
+    (15506), or solar + battery - AC? Returns a verdict and each guess's average miss, in watts. (Not the "home"
+    column: that's worked out from the sum, with the direction solar-kiosk assumes.)"""
+    usable = [d for d in samples if None not in (d.solar_w, d.battery_w, d.ac_w, d.home_coarse_w)]
     if not usable:
         return "Can't tell: some readings are missing.", None, None
-    plus = sum(abs(d.solar_w + d.battery_w + d.ac_w - d.home_w) for d in usable) / len(usable)
-    minus = sum(abs(d.solar_w + d.battery_w - d.ac_w - d.home_w) for d in usable) / len(usable)
+    plus = sum(abs(d.solar_w + d.battery_w + d.ac_w - d.home_coarse_w) for d in usable) / len(usable)
+    minus = sum(abs(d.solar_w + d.battery_w - d.ac_w - d.home_coarse_w) for d in usable) / len(usable)
     flow = sum(abs(d.ac_w) for d in usable) / len(usable)
     if flow < 150:
         return ("Can't tell yet: almost nothing is flowing to or from the grid. Try again when the house is "
@@ -56,16 +57,17 @@ async def check(host: str, *, port: int = PORT, samples: int = SAMPLES, gap_s: f
             last4 = f" (serial ending {d.serial[-4:]})" if len(d.serial) >= 4 else ""
             out(f"Found: {d.maker} {d.model}, firmware {d.firmware or 'unknown'}{last4}".replace("  ", " "))
             out(f"Modbus unit {d.unit}, SunSpec map at register {d.base}, models {', '.join(map(str, d.models))}\n")
-            out("              solar      home   battery  AC (701)   charge")
+            out("              solar      home   battery  AC (701)   charge  home (15506)")
         soc = "     —" if d.soc_pct is None else f"{d.soc_pct:5.1f} %"
-        out(f"  reading {i + 1}  {watts(d.solar_w)}  {watts(d.home_w)}  {watts(d.battery_w)}  {watts(d.ac_w)}  {soc}")
+        out(f"  reading {i + 1}  {watts(d.solar_w)}  {watts(d.home_w)}  {watts(d.battery_w)}  {watts(d.ac_w)}  {soc}"
+            f"  {watts(d.home_coarse_w)}")
         got.append(d)
         if i < samples - 1:
             await sleep(gap_s)
     last = got[-1]
     verdict, plus, minus = grid_direction(got)
     out("\nBattery: + means discharging (into the house), - means charging.")
-    out("Does solar + battery + AC power add up to the home?")
+    out("Does solar + battery + AC power add up to the aGate's own home figure (15506, in 100 W steps)?")
     if plus is not None:
         out(f"  if AC is + while importing: off by {plus:.0f} W on average")
         out(f"  if AC is + while exporting: off by {minus:.0f} W on average")
@@ -76,8 +78,6 @@ async def check(host: str, *, port: int = PORT, samples: int = SAMPLES, gap_s: f
         out(f"Solar, lifetime: {last.solar_lifetime_wh / 1000:,.1f} kWh.")
     if last.solar_module_w is not None:
         out(f"Solar from model 502: {last.solar_module_w:.0f} W (compare with the solar column).")
-    if last.home_coarse_w is not None:
-        out(f"Home load in 100 W steps (15506): {last.home_coarse_w:.0f} W.")
     out("\nRaw registers, for the developer:")
     for key, value in last.raw.items():
         out(f"  {key}: {value}")

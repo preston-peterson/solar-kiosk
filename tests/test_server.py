@@ -186,6 +186,43 @@ def test_blank_password_keeps_the_saved_one(tmp_path):
     with_client(tmp_path, test, setup=True)
 
 
+def test_switching_to_modbus_deletes_the_franklin_login(tmp_path):
+    async def test(client, app):
+        await paired(client, app)
+        body = {"franklin": {"use": "modbus", "host": " 192.0.2.20 "}, "enphase": None}
+        assert (await (await client.post("/api/setup/save", json=body)).json())["ok"]
+        saved = cfg.load(app.config_path)
+        assert (saved.franklin.source, saved.franklin.host, saved.franklin.poll_s) == ("modbus", "192.0.2.20", 15)
+        assert "pw" not in cfg.secrets_path(app.config_path).read_text()
+        state = (await (await client.get("/api/setup/state")).json())["franklin"]
+        assert (state["use"], state["host"], state["has_password"], state["off"]) == ("modbus", "192.0.2.20", False, False)
+        # back to the cloud: the login has to be typed again, as it was deleted
+        r = await client.post("/api/setup/save", json={"franklin": {"use": "cloud", "email": "", "password": ""}})
+        assert r.status == 400 and "FranklinWH email and password" in (await r.json())["error"]
+
+    with_client(tmp_path, test, setup=True)
+
+
+@pytest.mark.parametrize(("host", "error"), [("", "Type the aGate's address"), ("x; rm -rf ~", "doesn't look right")])
+def test_save_refuses_a_bad_agate_address(tmp_path, host, error):
+    async def test(client, app):
+        await paired(client, app)
+        r = await client.post("/api/setup/save", json={"franklin": {"use": "modbus", "host": host}})
+        assert r.status == 400 and error in (await r.json())["error"]
+
+    with_client(tmp_path, test)
+
+
+def test_agate_connect_checks_the_address_first(tmp_path):
+    async def test(client, app):
+        await paired(client, app)
+        for host, title in [("", "Type the aGate's address first"), ("http://x", "doesn't look like an address")]:
+            r = await (await client.post("/api/setup/franklin", json={"use": "modbus", "host": host})).json()
+            assert not r["ok"] and title in r["title"]
+
+    with_client(tmp_path, test)
+
+
 def test_save_without_a_password_is_refused(tmp_path):
     async def test(client, app):
         await paired(client, app)

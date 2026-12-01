@@ -10,7 +10,8 @@ reasonable for a home app. It also covers how to reduce them further if you want
 - Anyone on your home network can **view** the solar page. Only someone with the **settings password** can
   change settings or logins.
 - For Enphase, the recommended setup uses a **token you make on Enphase's own website**, so your Enphase
-  password never reaches the app. FranklinWH still needs the FranklinWH app's login.
+  password never reaches the app. For FranklinWH, the recommended setup reads the aGate **directly over your
+  home network**, with no login at all. (The FranklinWH app's login works too.)
 - Whatever you enter is stored **on the Pi only**, in a file that only the app can read. Logins are sent only
   to Enphase and FranklinWH, over encrypted connections. The Enphase token is sent only to your gateway, on
   your home network.
@@ -29,10 +30,10 @@ same files sit in `~/.config/solar-kiosk/` and `~/.local/state/solar-kiosk/`.)
 
 | File (installed on a Pi) | What's in it | Who can read it |
 |---|---|---|
-| `/var/lib/solar-kiosk/config/solar-kiosk/secrets.toml` | The Enphase token, or the Enphase email and password if you chose those instead; the FranklinWH email and password | Only the `solar-kiosk` user (file mode 600) |
+| `/var/lib/solar-kiosk/config/solar-kiosk/secrets.toml` | The Enphase token, or the Enphase email and password if you chose those instead; the FranklinWH email and password, if you chose the FranklinWH account | Only the `solar-kiosk` user (file mode 600) |
 | `/var/lib/solar-kiosk/config/solar-kiosk/auth.json` | The settings password **as a scrypt hash** (never the password), and the current sign-in key | Only `solar-kiosk` (600) |
 | `/var/lib/solar-kiosk/state/solar-kiosk/enphase-token` | Only with an Enphase email and password: the token Enphase issued, cached so the app doesn't sign in to Enphase on every start. Deleted when you switch to a token. | Only `solar-kiosk` (600) |
-| `/var/lib/solar-kiosk/config/solar-kiosk/config.toml` | Gateway address, serial numbers, units: no passwords | Only `solar-kiosk` (inside its 700 folder) |
+| `/var/lib/solar-kiosk/config/solar-kiosk/config.toml` | The gateway's and the aGate's addresses, serial numbers, units: no passwords | Only `solar-kiosk` (inside its 700 folder) |
 
 The program itself is in `/opt/solar-kiosk/`, owned by root, so the app can't modify its own code. The service
 also runs with systemd's protections:
@@ -89,10 +90,18 @@ Current gateways (firmware 7 or later) only answer apps that show them a token. 
   only to the gateway and reuses the token until it expires. It renews the token by itself, so nobody has
   to remember. This doesn't work for accounts that ask for a code from a phone when signing in.
 
-**Your FranklinWH login**
+**Reading the FranklinWH aGate**
 
-- The battery is read through FranklinWH's cloud: the same service, and the same login, as the FranklinWH
-  app. It's sent over HTTPS.
+There are two ways:
+
+- **On your home network (recommended, if Modbus TCP is on).** The app reads the aGate itself, over the
+  aGate's Modbus TCP connection. There's no login, and nothing leaves your home.
+  - The app only ever sends Modbus **read** requests: its code has no way to write, so it can't change any of
+    the aGate's settings.
+  - Modbus TCP has no password of its own. See risk 9 below.
+  - Choosing this deletes the FranklinWH email and password from the Pi, if they were saved.
+- **Your FranklinWH login.** The battery is read through FranklinWH's cloud: the same service, and the same
+  login, as the FranklinWH app. It's sent over HTTPS.
 - FranklinWH's service sends a scrambled form of the password (an MD5 hash). That hash works as well as the
   password itself, so it gets the same care.
 - This service is **unofficial and undocumented**, so FranklinWH could change it without notice.
@@ -124,17 +133,17 @@ looking after it.
 **2. The device logins and the Enphase token are stored unencrypted on the Pi.**
 
 - **Risk:** anyone who gets the SD card, or a login on the Pi, can read what's saved: the Enphase token (or
-  your Enphase login), and your FranklinWH login.
+  your Enphase login), and your FranklinWH login, if you use it.
 - **Why it's acceptable:** the app has to start by itself after a power cut. Encrypting the logins would mean
   keeping the key on the same card, which protects nothing. File permissions keep them away from other users
   on the Pi. This is how most home automation software stores logins.
 - **To reduce it:**
   - use an Enphase token instead of your Enphase password: then the Pi holds no Enphase password at all
+  - read the aGate on your home network: then the Pi holds no FranklinWH login at all
   - keep the Pi inside your home
   - use a password for Enphase and FranklinWH that you don't use anywhere else
   - give your own login on the Pi a strong password: anyone with administrator rights on the Pi can read the logins
-  - if the Pi or its card is lost or stolen, change your FranklinWH password, and your Enphase password if it
-    was saved
+  - if the Pi or its card is lost or stolen, change your FranklinWH and Enphase passwords, if they were saved
 
 **3. Anyone on your network can view the solar page.**
 
@@ -171,12 +180,27 @@ looking after it.
 - **Why it's acceptable:** that would need someone already inside your home network, actively attacking it.
   The token only reads data from your own gateway.
 
-**8. The battery readings depend on FranklinWH's cloud.**
+**8. With a FranklinWH account, the battery readings depend on FranklinWH's cloud.**
 
 - **Risk:** if FranklinWH's service is down or changes, the battery readings stop. The solar, home and grid
   readings from the Enphase gateway keep working.
+- **To avoid it:** read the aGate on your home network instead.
 
-**9. Updates install themselves overnight.**
+**9. The aGate's Modbus TCP connection has no password.**
+
+- **Risk:** once Modbus TCP is turned on, any device on your home network can read the aGate's figures
+  through it, and may be able to change some of its settings. Modbus has no sign-in, and the SunSpec standard
+  the aGate follows includes settings that can be written.
+- **Why it's acceptable:** solar-kiosk doesn't turn Modbus TCP on, and it only ever reads. Turning it on is
+  your installer's or FranklinWH's job, and many owners already have it on for Home Assistant. It can only be
+  reached from inside your home network, by devices you let on.
+- **To reduce it:**
+  - **never forward port 502 on your router**
+  - keep guests, and gadgets you don't trust, on a guest network that can't reach the aGate
+  - if you'd rather not have Modbus TCP on, use the FranklinWH account instead, and ask your installer to
+    leave it off
+
+**10. Updates install themselves overnight.**
 
 - **What's checked:**
   - The one-line command downloads `install.sh` from the **latest published release**, and the installer and
@@ -199,14 +223,15 @@ looking after it.
 
 solar-kiosk is not built to face the internet: no HTTPS, no protection against password guessing at internet
 scale. **Don't forward its port (8080) on your router.** To see it away from home, use a VPN that puts your
-phone back on your home network (for example WireGuard or Tailscale).
+phone back on your home network (for example WireGuard or Tailscale). The same goes for the aGate's Modbus
+port (502), if it's on: never forward it.
 
 ## What it never does
 
 - **Never changes your equipment.** It only reads; it never changes battery mode, reserve, circuits or grid
-  settings.
-- **Never sends your data anywhere** except to Enphase and FranklinWH, to read your own systems, and to
-  GitHub, to check for updates. There's no tracking or telemetry.
+  settings. Over Modbus it only ever sends read requests.
+- **Never sends your data anywhere** except to Enphase and FranklinWH (only with a FranklinWH account), to
+  read your own systems, and to GitHub, to check for updates. There's no tracking or telemetry.
 - **Never writes passwords or tokens to its logs,** even with verbose logging on: the device libraries' detailed
   logging is always switched off.
 - **Never shows saved passwords** in the settings page or sends them back to a browser.

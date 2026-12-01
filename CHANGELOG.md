@@ -16,6 +16,10 @@ All notable changes to this project are documented here. The format follows
 - `solar-kiosk check-agate ADDRESS`: reads a FranklinWH aGate directly over Modbus TCP (no login, read-only),
   and shows what solar-kiosk would make of it, to check against the FranklinWH app before switching over. It
   never prints the serial number. The reader behind it only ever sends Modbus read requests.
+- The battery can be read straight from the FranklinWH aGate over the home network (Modbus TCP), with no login
+  and no internet, every 15 seconds. The settings page offers it first, with numbered steps, and the FranklinWH
+  account still works for aGates without Modbus TCP turned on. Choosing it deletes a saved FranklinWH email and
+  password. `docs/security.md` explains the trade-off: Modbus TCP has no password of its own.
 
 ### Fixed
 

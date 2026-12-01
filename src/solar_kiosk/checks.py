@@ -134,6 +134,25 @@ async def check_franklin(email: str, password: str, *, gateway_id: str = "",
     return Result(True, "Connected to the aGate", soc, {"gateway_id": cloud.gateway_id})
 
 
+async def check_agate(host: str, *, port: int | None = None) -> Result:
+    """Read the aGate once over the home network (Modbus TCP). No login, so no account to lock."""
+    from .sources.agate_modbus import PORT, ModbusError, read_agate
+
+    try:
+        d, _ = await asyncio.wait_for(read_agate(host, port=port or PORT), 30)
+    except OSError as exc:  # refused, unreachable, no such name, or no answer (TimeoutError is an OSError)
+        log.info("aGate check failed: %r", exc)
+        return Result(False, f"Couldn't connect to the aGate at {host}",
+                      "Check the address. If it's right, Modbus TCP may be off on this aGate: only your installer "
+                      "or FranklinWH support can turn it on. Until then, choose FranklinWH account above.")
+    except (ModbusError, LookupError, asyncio.IncompleteReadError) as exc:
+        log.info("aGate check: connected but couldn't read: %r", exc)
+        return Result(False, f"Something answered at {host}, but it doesn't read like an aGate",
+                      "Check it's the aGate's address, not another device's. If it is, wait a minute and try again.")
+    soc = f"Battery {d.soc_pct:.0f}%." if d.soc_pct is not None else "It didn't say the battery's charge."
+    return Result(True, "Connected to the aGate", f"{soc} It's read over your home network.", {"host": host})
+
+
 async def check_tempest(port: int = 50222, timeout: float = 15.0,
                         find: Callable[..., Awaitable[list]] = find_tempest) -> Result:
     try:

@@ -44,6 +44,7 @@ async def build_live(c: cfg.Config, config_path: Path | None = None, interval: f
     When the Enphase gateway is found at a new address, the settings are saved (if config_path is
     given) and on_change is told.
     """
+    from .sources.agate_modbus import AGateModbus
     from .sources.enphase import EnphaseGateway
     from .sources.franklin import FranklinCloud
 
@@ -65,7 +66,9 @@ async def build_live(c: cfg.Config, config_path: Path | None = None, interval: f
         enphase = EnphaseGateway(c.enphase.host, c.enphase.username, c.enphase.password,
                                  cache, serial=c.enphase.serial, token=c.enphase.token,
                                  discover=find_enphase, on_found=remember)
-    if c.franklin:
+    if c.franklin and c.franklin.uses_modbus:
+        franklin = AGateModbus(c.franklin.host)
+    elif c.franklin:
         franklin = FranklinCloud(c.franklin.email, c.franklin.password, c.franklin.gateway_id)
     if c.tempest.enabled:
         weather = TempestState(c.tempest.serial)
@@ -76,7 +79,7 @@ async def build_live(c: cfg.Config, config_path: Path | None = None, interval: f
         tempest=weather,
         daily=DailySolar(c.state_dir / "solar-baseline.json"),
         interval_s=interval or (c.enphase.poll_s if c.enphase else 15),
-        franklin_interval_s=c.franklin.poll_s if c.franklin else 30,
+        franklin_interval_s=c.franklin.poll_s if c.franklin else cfg.CLOUD_POLL_S,
         enphase_missing=c.enphase_missing,
         franklin_missing=c.franklin_missing,
     )

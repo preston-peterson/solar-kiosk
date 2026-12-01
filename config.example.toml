@@ -7,9 +7,10 @@ serial = ""                  # filled in by the app; used to find the gateway ag
 poll_seconds = 15
 
 [franklin]
-source = "cloud"             # "cloud", or "off" to run without the aGate
-gateway_id = ""              # optional: empty uses the first aGate on the FranklinWH account
-poll_seconds = 30            # the cloud updates about every 30 s; faster gains nothing
+source = "cloud"             # "modbus" (the aGate itself, no login), "cloud" (the FranklinWH login) or "off"
+# host = "192.0.2.20"        # for "modbus": the aGate's address on the home network; give it a fixed one
+gateway_id = ""              # for "cloud", optional: empty uses the first aGate on the FranklinWH account
+poll_seconds = 30            # the cloud updates about every 30 s, so faster gains nothing; for "modbus", 15
 
 [tempest]
 enabled = true               # listens for the hub's UDP broadcast; must be on the hub's network

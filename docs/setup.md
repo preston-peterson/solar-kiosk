@@ -8,7 +8,8 @@ You'll need:
 
 - a computer, tablet or phone on the same home network (the same Wi-Fi or router) as the solar app
 - for **Enphase**: the email and password you use in the Enphase app
-- for **FranklinWH**: the email and password you use in the FranklinWH app
+- for **FranklinWH**: the aGate's address on your home network (if its Modbus TCP is on), or the email and
+  password you use in the FranklinWH app
 - for **Tempest**: nothing; it's found automatically
 
 ## 1. Open the settings page
@@ -73,11 +74,39 @@ This doesn't work if your Enphase account asks for a code from your phone when y
 
 ## 3. Battery (FranklinWH)
 
+First choose how the solar app reads your aGate:
+
+- **On my home network** (recommended, if Modbus is on): the solar app reads the aGate itself. It needs no
+  password and no internet, and it updates every 15 seconds. It uses the aGate's **Modbus TCP** connection,
+  which is off on a new aGate: only your installer or FranklinWH support can turn it on. If Home Assistant
+  already reads your aGate this way, it's on.
+- **FranklinWH account**: the solar app signs in to FranklinWH's servers with the FranklinWH app's login. It
+  works for every aGate, but it needs the internet, and it updates every 30 seconds.
+
+### On my home network
+
+1. **Find the aGate's address.** Your router's app or web page lists the devices on your home network, with
+   their addresses. While you're there, reserve that address for the aGate, so it never changes. Routers call
+   this a **fixed IP**, **static lease** or **DHCP reservation**.
+2. Type the address in the settings page.
+3. Click **Connect**. It reads the battery's charge straight from the aGate.
+
+Choosing this deletes a saved FranklinWH email and password from the solar app.
+
+To compare the readings with the FranklinWH app, run `solar-kiosk check-agate ADDRESS` on the Pi, with the
+aGate's address. It reads the aGate three times, 5 seconds apart, and prints what the solar app makes of it. It
+only reads, and it never prints the aGate's serial number, so you can share its output with whoever helps you.
+
+| The settings page says | What to do |
+|---|---|
+| Couldn't connect to the aGate | Check the address. If it's right, Modbus TCP is probably off: ask your installer or FranklinWH support to turn it on, and use **FranklinWH account** until then. |
+| Something answered, but it doesn't read like an aGate | That address belongs to another device. Check the router's list again. |
+| Can't read the aGate (on the solar page, after it worked) | The aGate's address has probably changed. Reserve it in the router (step 1), then type the new one in Settings. |
+
+### FranklinWH account
+
 1. Type the email and password you use in the FranklinWH app.
 2. Click **Connect**. It signs in to FranklinWH and shows your battery's charge.
-
-The battery is read through FranklinWH's servers, so the solar app needs the internet. A way to read the aGate
-directly over your home network, without a login, is being added.
 
 | The settings page says | What to do |
 |---|---|

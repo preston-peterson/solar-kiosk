@@ -11,6 +11,7 @@ import dataclasses
 import io
 import json
 import logging
+import re
 import socket
 from collections.abc import Awaitable, Callable
 from datetime import datetime, timezone
@@ -70,6 +71,33 @@ def enphase_use(body: dict, saved: cfg.EnphaseConfig) -> str:
     if body.get("username") or body.get("password"):
         return "password"
     return "token" if saved.uses_token or not saved.username else "password"
+
+
+def franklin_use(body: dict, saved: cfg.FranklinConfig) -> str:
+    """How the settings page chose to read the aGate: "modbus" (directly, over the home network) or "cloud".
+    Older pages don't say, so then it's whatever they sent, or what's saved."""
+    use = body.get("use")
+    if use in ("modbus", "cloud"):
+        return use
+    if body.get("host"):
+        return "modbus"
+    if body.get("email") or body.get("password"):
+        return "cloud"
+    return saved.source
+
+
+HOST = re.compile(r"[A-Za-z0-9][A-Za-z0-9.:-]{0,252}")
+NOT_AN_ADDRESS = "It's usually four numbers with dots between them, like 192.0.2.20."
+
+
+def agate_host(body: dict, saved: cfg.FranklinConfig) -> str:
+    """The aGate's address from the settings page, checked: ValueError says what's wrong, in plain words."""
+    host = str(body.get("host", saved.host)).strip()
+    if not host:
+        raise ValueError("Type the aGate's address, or turn FranklinWH off.")
+    if not HOST.fullmatch(host):
+        raise ValueError(f"The aGate's address doesn't look right. {NOT_AN_ADDRESS}")
+    return host
 
 
 def is_local(request: web.Request) -> bool:
@@ -191,7 +219,8 @@ class App:
                         "serial": e.serial if e else "", "has_password": bool(e and e.password),
                         "has_token": bool(e and e.uses_token), "token_expires": token_expires,
                         "off": e is None and c.enphase_missing == "Off in the settings"},
-            "franklin": {"on": f is not None, "email": f.email if f else "", "gateway_id": f.gateway_id if f else "",
+            "franklin": {"on": f is not None, "use": f.source if f else "modbus", "host": f.host if f else "",
+                         "email": f.email if f else "", "gateway_id": f.gateway_id if f else "",
                          "has_password": bool(f and f.password),
                          "off": f is None and c.franklin_missing == "Off in the settings"},
             "tempest": {"enabled": c.tempest.enabled, "serial": c.tempest.serial},
@@ -219,14 +248,18 @@ class App:
                     raise ValueError("Enter the Enphase email and password, or turn Enphase off.")
         franklin, f_missing = None, "Off in the settings"
         if (f := body.get("franklin")) is not None:
-            prev_f = old.franklin
-            franklin = cfg.FranklinConfig(
-                email=str(f.get("email") or (prev_f.email if prev_f else "")).strip(),
-                password=str(f.get("password") or (prev_f.password if prev_f else "")),
-                gateway_id=str(f.get("gateway_id", prev_f.gateway_id if prev_f else "")).strip(),
-                poll_s=prev_f.poll_s if prev_f else 30)
-            if not (franklin.email and franklin.password):
-                raise ValueError("Enter the FranklinWH email and password, or turn FranklinWH off.")
+            prev_f = old.franklin or cfg.FranklinConfig()
+            if franklin_use(f, prev_f) == "modbus":  # keeps only the address: a saved FranklinWH login is deleted
+                franklin = cfg.FranklinConfig(source="modbus", host=agate_host(f, prev_f),
+                                              poll_s=prev_f.poll_s if prev_f.uses_modbus else cfg.MODBUS_POLL_S)
+            else:
+                franklin = cfg.FranklinConfig(
+                    email=str(f.get("email") or prev_f.email).strip(),
+                    password=str(f.get("password") or prev_f.password),
+                    gateway_id=str(f.get("gateway_id", prev_f.gateway_id)).strip(),
+                    poll_s=cfg.CLOUD_POLL_S if prev_f.uses_modbus else prev_f.poll_s)
+                if not (franklin.email and franklin.password):
+                    raise ValueError("Enter the FranklinWH email and password, or turn FranklinWH off.")
         t = body.get("tempest") or {}
         tempest = cfg.TempestConfig(enabled=bool(t.get("enabled", True)), port=old.tempest.port,
                                     serial=str(t.get("serial", old.tempest.serial)))
@@ -383,10 +416,16 @@ def make_web_app(app: App) -> web.Application:
     @guarded
     async def try_franklin(request):
         b = await request.json()
-        saved = app.config.franklin if app.config else None
+        saved = (app.config.franklin if app.config else None) or cfg.FranklinConfig()
+        if franklin_use(b, saved) == "modbus":  # no login, so nothing for the limiter to count
+            host = str(b.get("host", saved.host)).strip()
+            if not host:
+                return reply(checks.Result(False, "Type the aGate's address first", "Step 1 says where to find it."))
+            if not HOST.fullmatch(host):
+                return reply(checks.Result(False, "That doesn't look like an address", NOT_AN_ADDRESS))
+            return reply(await checks.check_agate(host))
         return await run_check("franklin", "FranklinWH", checks.check_franklin(
-            str(b.get("email") or (saved.email if saved else "")).strip(),
-            str(b.get("password") or (saved.password if saved else ""))))
+            str(b.get("email") or saved.email).strip(), str(b.get("password") or saved.password)))
 
     @routes.post("/api/setup/tempest")
     @guarded

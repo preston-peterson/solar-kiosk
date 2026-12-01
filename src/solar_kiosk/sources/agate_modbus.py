@@ -12,13 +12,14 @@ Where the values are:
   - 1, common: maker, model, firmware, serial number
   - 713, storage capacity: battery charge (SoC)
   - 714, DC measurement: battery power (DCW), + while discharging
-  - 701, AC measurement: AC power (W) and grid connection (ConnSt). The aGate's sign for W isn't confirmed
-    yet; `solar-kiosk check-agate` tests it against the other readings.
+  - 701, AC measurement: grid power (W, + while importing) and grid connection (ConnSt)
 - FranklinWH's own registers, as measured by the community project franklinwh-modbus (MIT):
   - 15502: solar power, W
-  - 15506: home load, W, in about 100 W steps
+  - 15506: home load, W, in 100 W steps
   - 15510-15511: lifetime solar energy, Wh
-  - 16000: home load, W, in about 1 W steps
+  franklinwh-modbus also reads 16000 as home load to the watt, but on an aGate X it moved in whole kilowatts,
+  rounded down (0 W while the house used 830 W), so it isn't used. Home load is worked out instead: see
+  home_power.
 The aGate serves the SunSpec map from register 0 (newer firmware also mirrors it at 40000). The unit ID is 2,
 or 1 on some aGates.
 """
@@ -37,7 +38,11 @@ UNITS = (2, 1)  # tried in this order
 MAX_REGISTERS = 125  # the most one Modbus read may ask for
 SUNS = (0x5375, 0x6E53)  # "SunS", the start of a SunSpec map
 BASES = (0, 40000)
-GRID_SIGN = 1  # +1 if the aGate's model 701 W is + while importing; to be confirmed on a real aGate
+# Model 701's W is + while importing from the grid. Checked against the FranklinWH app on an aGate X (firmware
+# V10R01B04D00), importing 800 W and 4.6 kW: only this way round did solar + battery + grid match the home load.
+GRID_SIGN = 1
+# How far the worked-out home load may be from the aGate's own figure (15506, in 100 W steps) and still be used.
+HOME_AGREE_W = 250
 
 
 class ModbusError(Exception):
@@ -159,8 +164,8 @@ class AGateData:
     grid_v: float | None = None  # model 701 LNV
     solar_w: float | None = None  # register 15502
     solar_module_w: float | None = None  # model 502 OutPw, when the aGate has it
-    home_w: float | None = None  # register 16000
     home_coarse_w: float | None = None  # register 15506
+    home_w: float | None = None  # see home_power
     solar_lifetime_wh: float | None = None  # registers 15510-15511
     raw: dict[str, Any] = field(default_factory=dict)
 
@@ -198,11 +203,19 @@ async def _read_extension(client: ModbusClient, d: AGateData) -> None:
     d.raw["15500"] = r
     d.solar_w, d.home_coarse_w = float(r[2]), float(r[6])
     d.solar_lifetime_wh = u32(r[10], r[11])
-    try:
-        d.home_w = float((await client.read(16000, 1))[0])
-        d.raw["16000"] = d.home_w
-    except ModbusError:
-        d.home_w = d.home_coarse_w
+
+
+def home_power(d: AGateData) -> float | None:
+    """What the house is using: solar + battery + grid, which is good to the watt. It's checked against the
+    aGate's own home figure (15506, in 100 W steps), which wins if they disagree: say, a generator is running,
+    or the solar panels aren't wired through the aGate, so the sum misses some of the power."""
+    solar = d.solar_w if d.solar_w is not None else d.solar_module_w
+    if solar is None or d.battery_w is None or d.ac_w is None:
+        return d.home_coarse_w
+    total = max(0.0, solar + d.battery_w + GRID_SIGN * d.ac_w)
+    if d.home_coarse_w is None or abs(total - d.home_coarse_w) <= HOME_AGREE_W:
+        return total
+    return d.home_coarse_w
 
 
 async def read_agate(host: str, *, port: int = PORT, units: tuple[int, ...] = UNITS, timeout: float = 5.0,
@@ -219,6 +232,7 @@ async def read_agate(host: str, *, port: int = PORT, units: tuple[int, ...] = UN
                 d = AGateData(unit=unit, base=base, models=sorted(models))
                 await _read_models(client, d, models)
                 await _read_extension(client, d)
+                d.home_w = home_power(d)
                 return d, (unit, base, models)
         except (ModbusError, LookupError, asyncio.TimeoutError, asyncio.IncompleteReadError) as exc:
             last = exc  # try the next unit ID
@@ -252,6 +266,10 @@ class AGateModbus:
     async def read(self) -> FranklinReading:
         try:
             d, self._layout = await read_agate(self.host, port=self.port, layout=self._layout)
+        except OSError as exc:  # refused, unreachable or no answer: most likely, the aGate's address changed
+            self._layout = None
+            raise ConnectionError(f"it didn't answer at {self.host}. If its address has changed, type the new one "
+                                  "in Settings") from exc
         except Exception:
             self._layout = None  # look again next time: maybe the aGate restarted or changed
             raise

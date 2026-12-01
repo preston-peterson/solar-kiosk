@@ -62,8 +62,9 @@
   .note { font-size: 15px; color: var(--muted); background: var(--bg); border-radius: 10px; padding: 10px 12px; margin: 10px 0 0; }
   .serial { font-weight: 700; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
   .units small { display: block; font-weight: 500; font-size: 13px; color: var(--muted); }
-  #enphase .by-token, #enphase .by-password { display: none; }
-  #enphase.use-token .by-token, #enphase.use-password .by-password { display: block; }
+  #enphase .by-token, #enphase .by-password, #franklin .by-modbus, #franklin .by-cloud { display: none; }
+  #enphase.use-token .by-token, #enphase.use-password .by-password,
+  #franklin.use-modbus .by-modbus, #franklin.use-cloud .by-cloud { display: block; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 </style>
 </head>
@@ -167,12 +168,42 @@
       </div>
     </section>
 
-    <section id="franklin">
+    <section id="franklin" class="use-modbus">
       <div class="head"><div><h2>Battery (FranklinWH)</h2>
-        <p class="sub">Uses the same login as the FranklinWH app.</p></div>
+        <p class="sub">Choose how the solar app reads your aGate.</p></div>
         <label class="switch"><input type="checkbox" data-have checked> I have this</label></div>
       <div class="fields">
-        <ol class="steps">
+        <div class="units" role="radiogroup" aria-label="How to read the aGate">
+          <label><input type="radio" name="f-use" value="modbus" checked> On my home network<small>Recommended, if Modbus is on</small></label>
+          <label><input type="radio" name="f-use" value="cloud"> FranklinWH account<small>Works for every aGate</small></label>
+        </div>
+
+        <ol class="steps by-modbus">
+          <li><b>Find the aGate's address</b>
+            Your router's app or web page lists the devices on your home network, with their addresses. While you're
+            there, reserve that address for the aGate, so it never changes. Routers call this a <b>fixed IP</b>,
+            <b>static lease</b> or <b>DHCP reservation</b>.</li>
+          <li><b>Type the address here</b>
+            <label for="f-host" class="sr">The aGate's address</label>
+            <input id="f-host" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="e.g. 192.0.2.20"></li>
+          <li><b>Click Connect</b>It reads the battery's charge, straight from the aGate.
+            <br><button data-connect>Connect</button>
+            <div class="result" data-out role="status"></div></li>
+        </ol>
+        <p class="note by-modbus">This needs no password and no internet, and it updates every 15 seconds. It
+          uses the aGate's <b>Modbus TCP</b> connection, which is off on a new aGate: only your installer or
+          FranklinWH support can turn it on. If Home Assistant already reads your aGate this way, it's on. The
+          solar app only reads: it can't change any of the aGate's settings.</p>
+        <details class="by-modbus"><summary>Something went wrong?</summary>
+          <p><b>"Couldn't connect to the aGate":</b> check the address. If it's right, Modbus TCP is probably off.
+            Ask your installer or FranklinWH support to turn it on, and use <b>FranklinWH account</b> until then.</p>
+          <p><b>"It doesn't read like an aGate":</b> the address belongs to another device. Check the router's list
+            again.</p>
+          <p><b>It worked, then stopped:</b> the aGate's address has probably changed. Reserve it in the router
+            (step 1), then type the new one here.</p>
+        </details>
+
+        <ol class="steps by-cloud">
           <li><b>Type the email and password you use in the FranklinWH app</b>
             <label for="f-user">Email</label><input id="f-user" type="email" autocomplete="username">
             <label for="f-pass">Password</label><input id="f-pass" type="password" autocomplete="current-password">
@@ -323,19 +354,32 @@ $('#e-find').onclick = async () => {
   btn.disabled = false;
 };
 
+// --- FranklinWH: the aGate itself over the home network (recommended), or the FranklinWH account ------
+function fUse() { return $('input[name=f-use]:checked').value; }
+function setFUse(use) {
+  $('input[name=f-use][value=' + use + ']').checked = true;
+  $('#franklin').classList.toggle('use-modbus', use === 'modbus');
+  $('#franklin').classList.toggle('use-cloud', use === 'cloud');
+}
+for (const r of document.querySelectorAll('input[name=f-use]')) r.addEventListener('change', () => setFUse(fUse()));
+
+function franklinBody() {
+  return fUse() === 'modbus' ? { use: 'modbus', host: $('#f-host').value.trim() }
+    : { use: 'cloud', email: $('#f-user').value, password: $('#f-pass').value, gateway_id: found.franklin.gateway_id || '' };
+}
+
 // --- Connect buttons ------------------------------------------------------------------------------
 async function connect(id, extra = {}) {
-  const box = id === 'enphase' ? $('#enphase ol.by-' + eUse()) : $('#' + id);
+  const box = id === 'enphase' ? $('#enphase ol.by-' + eUse()) : id === 'franklin' ? $('#franklin ol.by-' + fUse()) : $('#' + id);
   const btn = $('[data-connect]', box), out = $('[data-out]', box);
-  const body = id === 'enphase' ? enphaseBody(extra)
-    : id === 'franklin' ? { email: $('#f-user').value, password: $('#f-pass').value } : {};
+  const body = id === 'enphase' ? enphaseBody(extra) : id === 'franklin' ? franklinBody() : {};
   btn.disabled = true;
   show(out, 'wait', id === 'tempest' ? 'Listening for the weather station…' : 'Connecting…',
        id === 'enphase' && !body.host ? ' Looking for the gateway on your network. This takes up to a minute.' : '');
   try {
     const r = await api('/api/setup/' + id, body);
     show(out, r.ok ? 'ok' : 'bad', (r.ok ? '✓ ' : '✗ ') + r.title, r.detail ? ' ' + r.detail : '');
-    if (r.ok) found[id] = r.data || {};
+    if (r.ok) found[id] = { ...found[id], ...(r.data || {}) };
     if (id === 'enphase') {
       if (r.ok) gatewayPicked(r.data);
       choices($('.choices', box), r.data && r.data.choices, g => connect('enphase', { host: g.host, serial: g.serial }));
@@ -350,8 +394,7 @@ $('#save').onclick = async () => {
   const out = $('#saved'), units = $('input[name=units]:checked').value;
   const body = {
     enphase: have('enphase') ? enphaseBody() : null,
-    franklin: have('franklin') ? { email: $('#f-user').value, password: $('#f-pass').value,
-      gateway_id: found.franklin.gateway_id || '' } : null,
+    franklin: have('franklin') ? franklinBody() : null,
     tempest: { enabled: have('tempest'), serial: found.tempest.serial || '' },
     units,
   };
@@ -383,6 +426,7 @@ $('#save').onclick = async () => {
     const note = $('#e-token-saved'); note.hidden = false;
     note.textContent = 'A token is saved' + (s.enphase.token_expires ? '. It lasts until ' + longDate(s.enphase.token_expires) + '.' : '.');
   }
+  setFUse(s.franklin.use); $('#f-host').value = s.franklin.host;
   $('#f-user').value = s.franklin.email; pw($('#f-pass'), s.franklin.has_password);
   found.franklin = { gateway_id: s.franklin.gateway_id };
   found.tempest = { serial: s.tempest.serial };

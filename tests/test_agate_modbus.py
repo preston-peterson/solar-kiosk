@@ -5,7 +5,7 @@ import struct
 
 import pytest
 
-from solar_kiosk import agate_check
+from solar_kiosk import agate_check, checks
 from solar_kiosk.sources import agate_modbus as am
 
 SERIAL = "EXAMPLE00001234"
@@ -16,8 +16,8 @@ def text(s: str, size: int) -> list[int]:
     return list(struct.unpack(f">{size}H", b))
 
 
-def agate_map(*, base=0, soc_raw=620, battery=-1000, ac=-2100, solar=4300, home=1200, home_coarse=1200,
-              lifetime=15_882_870, hires=True, extension=True) -> dict[int, int]:
+def agate_map(*, base=0, soc_raw=620, battery=-1000, ac=-2100, solar=4300, home_coarse=1200,
+              lifetime=15_882_870, extension=True) -> dict[int, int]:
     """Registers laid out like an aGate's (SunSpec models 1, 701, 713, 714, 502, then FranklinWH's own)."""
     regs: dict[int, int] = {}
 
@@ -50,8 +50,7 @@ def agate_map(*, base=0, soc_raw=620, battery=-1000, ac=-2100, solar=4300, home=
     put(address, [0xFFFF, 0])
     if extension:
         put(15500, [1, 0, solar, solar, 0, 0, home_coarse, 2, 8, 15, lifetime >> 16, lifetime & 0xFFFF, 0, 0])
-        if hires:
-            put(16000, [home])
+        put(16000, [0])  # read as home load by franklinwh-modbus; an aGate X showed 0 while the house used 830 W
     return regs
 
 
@@ -137,15 +136,28 @@ def test_unreported_values_are_none_not_zero():
     assert d.soc_pct is None and d.battery_w is None
 
 
-def test_without_register_16000_uses_the_coarse_home_load():
-    d, _, _ = read(agate_map(hires=False, home_coarse=1300))
+def test_home_load_is_worked_out_to_the_watt():
+    """An aGate X in the field, charging the battery from solar while importing: 15506 said 800 W, 16000 said 0."""
+    d, _, requests = read(agate_map(solar=538, battery=-500, ac=792, home_coarse=800))
+    assert d.home_w == 538 - 500 + 792
+    assert all(address != 16000 for _u, _f, address, _n in requests)
+
+
+def test_home_load_falls_back_to_the_agates_own_figure():
+    # the sum misses power the aGate still sees: say, a generator, or panels not wired through the aGate
+    d, _, _ = read(agate_map(solar=0, battery=0, ac=0, home_coarse=3000))
+    assert d.home_w == 3000
+    d, _, _ = read(agate_map(battery=0x8000, home_coarse=1300))  # no battery reading: nothing to add up
     assert d.home_w == 1300
+    d, _, _ = read(agate_map(home_coarse=1400))  # 4300 - 1000 - 2100 = 1200, close enough to 1400
+    assert d.home_w == 1200
 
 
 def test_without_franklinwh_registers_solar_comes_from_model_502():
     d, _, _ = read(agate_map(extension=False))
-    assert d.solar_w is None and d.home_w is None
+    assert d.solar_w is None and d.home_coarse_w is None
     assert am.reading_from_agate(d).solar_w == 4300
+    assert d.home_w == 4300 - 1000 - 2100  # still worked out, from model 502's solar
 
 
 def test_a_device_without_sunspec_is_refused():
@@ -178,6 +190,17 @@ def test_the_reader_remembers_the_layout_and_looks_again_after_a_failure():
     run(go())
 
 
+def test_the_reader_explains_an_agate_that_doesnt_answer():
+    async def go():
+        server = await asyncio.start_server(lambda r, w: None, "127.0.0.1", 0)
+        port = server.sockets[0].getsockname()[1]
+        server.close()
+        await server.wait_closed()
+        with pytest.raises(ConnectionError, match="didn't answer at 127.0.0.1. If its address has changed"):
+            await am.AGateModbus("127.0.0.1", port=port).read()
+    run(go())
+
+
 # --- check-agate ---------------------------------------------------------------------------------------
 
 
@@ -201,14 +224,53 @@ def test_check_reports_the_grid_direction_and_hides_the_serial():
     assert SERIAL not in out and "serial ending 1234" in out and "aGate X-20" in out
 
 
+def test_check_with_readings_from_the_field():
+    """An aGate X's morning readings, which the first check-agate (comparing with 16000) couldn't place."""
+    code, out = check(agate_map(solar=538, battery=-500, ac=792, home_coarse=800))
+    assert code == 0 and "+ while importing from the grid. solar-kiosk already assumes this" in out
+    assert "off by 30 W" in out
+
+
 def test_check_spots_the_other_direction():
     code, out = check(agate_map(ac=2100))  # only 4300 - 1000 - 2100 = 1200 adds up
     assert code == 0 and "needs a change for this aGate" in out
 
 
 def test_check_with_little_grid_flow_says_so():
-    _, out = check(agate_map(ac=50, home=3350, home_coarse=3300))
+    _, out = check(agate_map(ac=50, home_coarse=3300))
     assert "almost nothing is flowing" in out
+
+
+# --- the settings page's Connect check ------------------------------------------------------------------
+
+
+def connect(regs):
+    async def go():
+        async with FakeAGate(regs) as fake:
+            return await checks.check_agate("127.0.0.1", port=fake.port)
+    return run(go())
+
+
+def test_connect_check_reads_the_battery():
+    r = connect(agate_map())
+    assert r.ok and r.title == "Connected to the aGate" and "Battery 62%" in r.detail and not r.login_failed
+    assert r.data == {"host": "127.0.0.1"}
+
+
+def test_connect_check_on_something_that_isnt_an_agate():
+    r = connect({0: 1, 1: 2, 40000: 3, 40001: 4})
+    assert not r.ok and "doesn't read like an aGate" in r.title
+
+
+def test_connect_check_when_modbus_is_off():
+    async def go():
+        server = await asyncio.start_server(lambda r, w: None, "127.0.0.1", 0)
+        port = server.sockets[0].getsockname()[1]
+        server.close()
+        await server.wait_closed()
+        return await checks.check_agate("127.0.0.1", port=port)
+    r = run(go())
+    assert not r.ok and "Couldn't connect" in r.title and "Modbus TCP may be off" in r.detail
 
 
 def test_check_explains_a_refused_connection():

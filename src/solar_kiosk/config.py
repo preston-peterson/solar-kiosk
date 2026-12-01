@@ -36,12 +36,25 @@ class EnphaseConfig:
         return bool(self.token) and not (self.username and self.password)
 
 
+CLOUD_POLL_S = 30  # FranklinWH's cloud updates about every 30 s; asking more often gains nothing
+MODBUS_POLL_S = 15  # the aGate itself, over the home network
+
+
 @dataclass(frozen=True)
 class FranklinConfig:
-    email: str
-    password: str
+    """Either the aGate itself over the home network (source "modbus": just its address), or FranklinWH's cloud
+    (source "cloud": the FranklinWH app's login)."""
+
+    email: str = ""
+    password: str = ""
     gateway_id: str = ""  # empty: the first aGate on the account
-    poll_s: float = 30
+    poll_s: float = CLOUD_POLL_S
+    source: str = "cloud"
+    host: str = ""  # the aGate's address, for "modbus"
+
+    @property
+    def uses_modbus(self) -> bool:
+        return self.source == "modbus"
 
 
 @dataclass(frozen=True)
@@ -136,12 +149,18 @@ def load(path: Path | None = None) -> Config:
             email=str(f_sec["email"]),
             password=str(f_sec["password"]),
             gateway_id=str(f_raw.get("gateway_id", "")),
-            poll_s=float(f_raw.get("poll_seconds", 30)),
+            poll_s=float(f_raw.get("poll_seconds", CLOUD_POLL_S)),
         )
+    elif source == "modbus":
+        host = str(f_raw.get("host", "")).strip()
+        if not host:
+            raise ConfigError(f"Add the aGate's address to {path}, as host under [franklin]")
+        franklin = FranklinConfig(source="modbus", host=host,
+                                  poll_s=float(f_raw.get("poll_seconds", MODBUS_POLL_S)))
     elif source == "off":
         franklin_missing = "Off in the settings" if f_raw else franklin_missing
     else:
-        raise ConfigError(f'franklin.source must be "cloud" or "off", not {source!r}')
+        raise ConfigError(f'franklin.source must be "modbus", "cloud" or "off", not {source!r}')
 
     t_raw = raw.get("tempest", {})
     tempest = TempestConfig(
@@ -190,7 +209,10 @@ def save(c: Config, path: Path | None = None) -> None:
         secrets["enphase"] = {"username": e.username, "password": e.password, "token": e.token}
     elif c.enphase_missing == "Off in the settings":
         conf["enphase"] = {"enabled": False}
-    if c.franklin:
+    if c.franklin and c.franklin.uses_modbus:  # no login to keep
+        f = c.franklin
+        conf["franklin"] = {"source": "modbus", "host": f.host, "poll_seconds": f.poll_s}
+    elif c.franklin:
         f = c.franklin
         conf["franklin"] = {"source": "cloud", "gateway_id": f.gateway_id, "poll_seconds": f.poll_s}
         secrets["franklin"] = {"email": f.email, "password": f.password}

@@ -45,12 +45,34 @@ def test_franklin_off_and_metric(conf):
     assert c.franklin is None and c.franklin_missing == "Off in the settings" and c.units == "metric"
 
 
-@pytest.mark.parametrize("bad", ['units = "imperial"', 'source = "modbus"'])
+@pytest.mark.parametrize("bad", ['units = "imperial"', 'source = "bluetooth"'])
 def test_bad_values(conf, bad):
     key = bad.split(" = ")[0]
     conf.write_text("\n".join(bad if line.startswith(key + " ") else line for line in conf.read_text().splitlines()))
     with pytest.raises(cfg.ConfigError):
         cfg.load(conf)
+
+
+def test_franklin_modbus(conf):
+    conf.write_text(conf.read_text().replace('source = "cloud"', 'source = "modbus"\nhost = "192.0.2.20"'))
+    c = cfg.load(conf)
+    assert (c.franklin.source, c.franklin.host, c.franklin.uses_modbus) == ("modbus", "192.0.2.20", True)
+    assert c.franklin.email == "" and c.franklin.password == ""  # the FranklinWH login in secrets.toml isn't used
+
+
+def test_franklin_modbus_needs_the_address(conf):
+    conf.write_text(conf.read_text().replace('source = "cloud"', 'source = "modbus"'))
+    with pytest.raises(cfg.ConfigError, match="aGate's address"):
+        cfg.load(conf)
+
+
+def test_modbus_saves_no_login(tmp_path):
+    path = tmp_path / "config.toml"
+    c = cfg.Config(franklin=cfg.FranklinConfig(source="modbus", host="192.0.2.20"), state_dir=tmp_path / "state")
+    cfg.save(c, path)
+    loaded = cfg.load(path)
+    assert loaded == c and loaded.franklin.poll_s == cfg.CLOUD_POLL_S  # as given: the server picks the pace
+    assert "franklin" not in cfg.secrets_path(path).read_text()
 
 
 def test_missing_config_file(tmp_path):

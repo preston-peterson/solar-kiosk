@@ -1,7 +1,8 @@
 # solar-kiosk
 
 A full-screen solar and battery display for a Raspberry Pi and an HDMI screen. It reads an
-**Enphase IQ Gateway** (local network), a **FranklinWH aGate** (FranklinWH cloud) and a
+**Enphase IQ Gateway** (local network), a **FranklinWH aGate** (local network over Modbus TCP, or the FranklinWH
+cloud) and a
 **WeatherFlow Tempest** weather station (local UDP broadcast), and combines them into one picture of
 what the house is doing.
 
@@ -58,7 +59,8 @@ network. Until it's set up, it shows a demo and an **Open settings** button (and
 1. The first person to open Settings creates a **settings password**. Each computer or phone asks for it once.
 2. **Enphase:** make a token on Enphase's website and paste it in, so the app never needs your Enphase
    password. (Your Enphase email and password also work.) The gateway is found automatically.
-3. **FranklinWH:** the email and password from the FranklinWH app.
+3. **FranklinWH:** the aGate's address, to read it directly over the home network (needs its Modbus TCP turned
+   on), or the email and password from the FranklinWH app.
 4. **Tempest:** found automatically.
 5. Click **Save and start**.
 
