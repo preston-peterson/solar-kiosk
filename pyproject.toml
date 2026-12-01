@@ -1,6 +1,6 @@
 [project]
 name = "solar-kiosk"
-version = "0.1.0"
+version = "0.2.0"
 description = "Solar and battery kiosk for a Raspberry Pi: Enphase IQ Gateway, FranklinWH aGate and WeatherFlow Tempest"
 readme = "README.md"
 license = "MIT"

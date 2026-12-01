@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-01
+
+The battery can now be read straight from the aGate over the home network, and Enphase connects with a token
+instead of a password, so the app can run without either company's login. The solar page is still the simple
+placeholder from 0.1.0.
+
 ### Added
 
 - Enphase now connects with a token you make on Enphase's own website, so the app never needs your Enphase
@@ -64,5 +70,6 @@ simple placeholder while its final layout is chosen.
   then publishes a release with the wheel, the source archive, the locked requirements, `install.sh` and
   `SHA256SUMS`.
 
-[Unreleased]: https://github.com/preston-peterson/solar-kiosk/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/preston-peterson/solar-kiosk/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/preston-peterson/solar-kiosk/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/preston-peterson/solar-kiosk/releases/tag/v0.1.0
