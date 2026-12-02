@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-01
+
+The solar page now comes in the two layouts the primary user asked for, chosen in Settings: Rotating pages (the
+default), where Now, Today, Battery, History and Panels take turns, or Tiles + chart, where everything stays on
+one screen. A new Battery page shows what the battery did today.
+
 ### Added
 
 - A choice of two layouts for the solar page, in Settings under **Solar page layout** (see
@@ -117,7 +123,8 @@ simple placeholder while its final layout is chosen.
   then publishes a release with the wheel, the source archive, the locked requirements, `install.sh` and
   `SHA256SUMS`.
 
-[Unreleased]: https://github.com/preston-peterson/solar-kiosk/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/preston-peterson/solar-kiosk/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/preston-peterson/solar-kiosk/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/preston-peterson/solar-kiosk/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/preston-peterson/solar-kiosk/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/preston-peterson/solar-kiosk/releases/tag/v0.1.0
