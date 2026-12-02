@@ -19,6 +19,7 @@ serial = ""                  # only needed if more than one Tempest is on the ne
 
 [display]
 units = "us"                 # "us" (°F, mph, mi) or "metric"
+layout = "pages"             # the solar page: "pages" (rotating pages) or "tiles" (tiles + chart, nothing moves)
 
 [paths]
 # state_dir = "~/.local/state/solar-kiosk"   # saved solar baseline and the cached Enphase token

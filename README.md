@@ -16,17 +16,20 @@ without being technical.
 **What it isn't:** a control app (it never changes battery or inverter settings), a cloud service, or
 something to expose to the internet. It runs on a Raspberry Pi on your home network.
 
-**Status:** early. It runs, finds the devices, has a phone setup page, and shows the solar page in its chosen
-design ([`docs/mockups/kiosk-mix.html`](docs/mockups/kiosk-mix.html)):
+**Status:** early. It runs, finds the devices, has a phone setup page, and shows the solar page in either of
+two layouts, picked in Settings ([`docs/mockups/kiosk-layouts.html`](docs/mockups/kiosk-layouts.html)):
 
-- Five figures always on screen: solar, home use, the grid (importing or exporting, and "Down" in an outage),
-  the battery, and today's excess (solar made minus home used).
-- Below them, four pages take turns: today's power chart with totals for today, this week, this month and
-  this year; the battery's charge and how long it would last in an outage; each solar panel; and the last 7
-  days.
-- The weather from the Tempest along the bottom.
+- **Rotating pages** (the default), one topic at a time: Now (a picture of the power flowing between solar,
+  home, grid and battery, with backup time, self-powered and excess), Today (the day's charts, and totals for
+  today, this week, this month and this year), Battery (its charge, how long it would last in an outage, and
+  what it charged and gave the home today), History (the last 7 days) and Panels (each solar panel). Tap a page
+  to stay on it for a minute.
+- **Tiles + chart**, everything on one screen: solar, home use, the grid (importing or exporting, and "Down" in
+  an outage) and the battery, today's power and battery charts, backup time and today's excess. Nothing moves.
+- The weather from the Tempest along the bottom of both.
 - It fits a 10 to 16 inch touchscreen, a tablet or a computer, and on a phone it scrolls, with the pages as
-  tabs. It's dark; add `?theme=light` to the address for light.
+  tabs. It's dark; add `?theme=light` to the address for light, or `?layout=tiles` (or `pages`) to try a
+  layout on one screen without changing the setting.
 
 Still to come: the solar check (how much the panels make for the sunlight the Tempest measures), which needs a
 few weeks of readings to learn from, and alerts.

@@ -23,7 +23,7 @@ def test_example_files_load(conf):
     assert (c.enphase.host, c.enphase.token, c.enphase.poll_s) == ("192.0.2.10", "paste-the-token-here", 15)
     assert c.enphase.uses_token and not c.enphase.username  # the example recommends a token
     assert (c.franklin.gateway_id, c.franklin.email, c.franklin.poll_s) == ("", "you@example.com", 30)
-    assert (c.tempest.enabled, c.tempest.port, c.units) == (True, 50222, "us")
+    assert (c.tempest.enabled, c.tempest.port, c.units, c.layout) == (True, 50222, "us", "pages")
 
 
 def test_secrets_readable_by_others_are_refused(conf):
@@ -45,7 +45,14 @@ def test_franklin_off_and_metric(conf):
     assert c.franklin is None and c.franklin_missing == "Off in the settings" and c.units == "metric"
 
 
-@pytest.mark.parametrize("bad", ['units = "imperial"', 'source = "bluetooth"'])
+def test_layout_tiles_and_older_files_without_one(conf):
+    conf.write_text(conf.read_text().replace('layout = "pages"', 'layout = "tiles"'))
+    assert cfg.load(conf).layout == "tiles"
+    conf.write_text("\n".join(line for line in conf.read_text().splitlines() if not line.startswith("layout ")))
+    assert cfg.load(conf).layout == "pages"  # written before there was a choice
+
+
+@pytest.mark.parametrize("bad", ['units = "imperial"', 'source = "bluetooth"', 'layout = "grid"'])
 def test_bad_values(conf, bad):
     key = bad.split(" = ")[0]
     conf.write_text("\n".join(bad if line.startswith(key + " ") else line for line in conf.read_text().splitlines()))
@@ -101,7 +108,7 @@ def test_save_and_load_round_trip(tmp_path):
     c = cfg.Config(
         enphase=cfg.EnphaseConfig(host="192.0.2.10", serial="000000000001", username="you@example.com", password='p"w\\x'),
         franklin=cfg.FranklinConfig(email="you@example.com", password="pw", gateway_id="EXAMPLE-AGATE"),
-        tempest=cfg.TempestConfig(serial="ST-00000001"), units="metric", state_dir=tmp_path / "state",
+        tempest=cfg.TempestConfig(serial="ST-00000001"), units="metric", state_dir=tmp_path / "state", layout="tiles",
     )
     cfg.save(c, path)
     assert cfg.load(path) == c

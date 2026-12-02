@@ -64,6 +64,9 @@ def test_the_page_gets_today_backup_and_history(tmp_path):
         assert len(h["series"]) > 100 and h["series"][0]["h"] == 0  # every 5 minutes since midnight
         assert len(h["week"]) == 7 and all(day["solar_kwh"] for day in h["week"])
         assert [p["period"] for p in h["totals"]] == ["today", "week", "month", "year"]
+        b = h["battery"]  # the demo's battery charges by day and powers the home at night
+        assert b["charged_kwh"] > 1 and b["discharged_kwh"] > 1 and b["low"]["pct"] < b["high"]["pct"]
+        assert d["layout"] == "pages"
         assert h["totals"][3]["solar_kwh"] > h["totals"][2]["solar_kwh"] > today["solar_kwh"] * 0.99
         page = await (await client.get("/")).text()
         assert "Home energy" in page and "/api/history" in page
@@ -200,6 +203,29 @@ def test_save_switches_from_demo_to_live(tmp_path):
         assert app.config.franklin_missing != "Off in the settings"
 
     with_client(tmp_path, test)
+
+
+def test_the_layout_switches_without_restarting_the_readers(tmp_path):
+    async def test(client, app):
+        await paired(client, app)
+        state = await (await client.get("/api/setup/state")).json()
+        assert state["layout"] == "pages"
+        poller = app._poller
+        body = {"enphase": None, "franklin": {"email": "you@example.com", "password": ""},
+                "tempest": {"enabled": True}, "units": "us", "layout": "tiles"}
+        r = await (await client.post("/api/setup/save", json=body)).json()
+        assert r == {"ok": True, "mode": "live", "page_only": True}
+        assert app._poller is poller and app.snapshot is not None  # the readings carried on
+        assert cfg.load(app.config_path).layout == "tiles"
+        assert (await (await client.get("/api/now")).json())["layout"] == "tiles"
+        body["layout"] = "slideshow"
+        r = await client.post("/api/setup/save", json=body)
+        assert r.status == 400 and "layout" in (await r.json())["error"]
+        body["layout"], body["tempest"] = "pages", {"enabled": False}  # a device change does restart them
+        assert (await (await client.post("/api/setup/save", json=body)).json())["ok"]
+        assert app._poller is not poller
+
+    with_client(tmp_path, test, setup=True)
 
 
 def test_blank_password_keeps_the_saved_one(tmp_path):

@@ -6,6 +6,29 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A choice of two layouts for the solar page, in Settings under **Solar page layout** (see
+  `docs/mockups/kiosk-layouts.html`, approved by the primary user). Saving switches every screen showing the
+  solar page within a few seconds, without restarting the readings.
+  - **Rotating pages**, the default: Now (the power flowing between solar, home, grid and battery, with backup
+    time, self-powered and excess) for 12 seconds; Today (the day's power and battery charts, and the totals for
+    today, this week, this month and this year, 6 seconds each) for 24; Battery for 12; History (the last 7 days)
+    and Panels (each solar panel) for 6 each. Tap a page to stay on it for a minute.
+  - **Tiles + chart**: solar, home use, the grid and the battery across the top, today's power and battery
+    charts, backup time and today's excess. Nothing moves.
+- A Battery page: its charge and what it's doing, today's charge chart, how long it would last in an outage, and
+  what it charged and gave the home today, with its lowest and highest charge. `/api/history` now includes
+  these as `battery`.
+- `[display] layout` in the config file (`"pages"` or `"tiles"`), and `?layout=` in the page's address to try a
+  layout on one screen without changing the setting.
+
+### Changed
+
+- The solar page's 0.3.0 design (five figures always on screen, with pages turning below) is replaced by the two
+  layouts above. A config file from before this keeps working and starts on Rotating pages.
+- Saving settings that change only the layout or the units no longer restarts the readings.
+
 ## [0.3.0] - 2026-12-01
 
 The solar page now has its finished design: five figures always on screen, and four pages that take turns

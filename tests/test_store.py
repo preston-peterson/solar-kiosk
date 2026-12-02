@@ -7,7 +7,7 @@ from helpers import NOON, TZ, franklin
 
 from solar_kiosk import combine
 from solar_kiosk.models import Snapshot, Value, WeatherReading
-from solar_kiosk.store import BUCKET_S, Day, Store
+from solar_kiosk.store import BUCKET_S, Day, Store, battery_today
 
 
 def snap(t, solar=3000.0, home=1000.0, grid=-2000.0, *, soc=60.0, battery=0.0, off_grid=False, counter=None,
@@ -135,6 +135,19 @@ def test_history_for_the_page():
     assert by["year"]["start"] == "2026-01-01" and by["year"]["since"] is None
     assert [d["day"] for d in h["week"]][-1] == "2026-06-12" and len(h["week"]) == 7
     assert h["week"][0]["solar_kwh"] == 30.0 and h["series"]
+
+
+def test_what_the_battery_did_today():
+    h = lambda hh: {"h": hh, "battery_w": None, "soc_pct": None}
+    series = [{**h(1.0), "battery_w": 1200.0, "soc_pct": 40.0},  # powering the home: 1.2 kW for 5 minutes
+              {**h(9.0), "battery_w": -3000.0, "soc_pct": 35.0},  # charging
+              {**h(11.0), "battery_w": -3000.0, "soc_pct": 90.0},
+              {**h(11.95), "battery_w": -6000.0, "soc_pct": 90.0},  # still filling: 1 of its 5 minutes has passed
+              h(11.9)]
+    b = battery_today(series, NOON.replace(hour=11, minute=58))
+    assert b["discharged_kwh"] == pytest.approx(0.1) and b["charged_kwh"] == pytest.approx(0.25 + 0.25 + 0.1, abs=.01)
+    assert b["low"] == {"pct": 35.0, "h": 9.0} and b["high"] == {"pct": 90.0, "h": 11.0}  # the first time it got there
+    assert battery_today([h(1.0)], NOON) is None  # no battery
 
 
 def test_a_new_install_says_since_when():

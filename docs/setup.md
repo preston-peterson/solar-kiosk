@@ -125,8 +125,12 @@ have a Tempest, untick **I have this**.
 
 ## 5. Save
 
-Choose your units (°F and mph, or °C and km/h), then click **Save and start** at the bottom. The solar page
-switches from the demo to your own system within a minute.
+Choose how the solar page looks: **Rotating pages** (one topic at a time: Now, Today, Battery, History and
+Panels take turns) or **Tiles + chart** (everything on one screen, nothing moves). Choose your units (°F and mph,
+or °C and km/h), then click **Save and start** at the bottom. The solar page switches from the demo to your own
+system within a minute.
+
+You can change the layout any time: every screen showing the solar page switches within a few seconds.
 
 ## Later
 

@@ -64,6 +64,9 @@ class TempestConfig:
     serial: str = ""
 
 
+LAYOUTS = ("pages", "tiles")  # the solar page: rotating pages, or tiles + chart (everything on one screen)
+
+
 def _xdg(var: str, default: str) -> Path:
     return Path(os.environ.get(var) or Path.home() / default)
 
@@ -85,6 +88,7 @@ class Config:
     state_dir: Path = field(default_factory=default_state_dir)
     enphase_missing: str = "Not set up yet"
     franklin_missing: str = "Not set up yet"
+    layout: str = "pages"
 
     def with_enphase(self, **changes) -> Config:
         return replace(self, enphase=replace(self.enphase or EnphaseConfig(), **changes))
@@ -121,6 +125,9 @@ def load(path: Path | None = None) -> Config:
     units = raw.get("display", {}).get("units", "us")
     if units not in ("us", "metric"):
         raise ConfigError(f'display.units must be "us" or "metric", not {units!r}')
+    layout = raw.get("display", {}).get("layout", "pages")
+    if layout not in LAYOUTS:
+        raise ConfigError(f'display.layout must be "pages" or "tiles", not {layout!r}')
     state_dir = Path(raw.get("paths", {}).get("state_dir") or default_state_dir()).expanduser()
 
     enphase, enphase_missing = None, "Not set up yet"
@@ -168,7 +175,7 @@ def load(path: Path | None = None) -> Config:
         port=int(t_raw.get("port", 50222)),
         serial=str(t_raw.get("serial", "")),
     )
-    return Config(enphase, franklin, tempest, units, state_dir, enphase_missing, franklin_missing)
+    return Config(enphase, franklin, tempest, units, state_dir, enphase_missing, franklin_missing, layout)
 
 
 def _toml(sections: dict[str, dict]) -> str:
@@ -219,7 +226,7 @@ def save(c: Config, path: Path | None = None) -> None:
     else:
         conf["franklin"] = {"source": "off"}
     conf["tempest"] = {"enabled": c.tempest.enabled, "port": c.tempest.port, "serial": c.tempest.serial}
-    conf["display"] = {"units": c.units}
+    conf["display"] = {"units": c.units, "layout": c.layout}
     conf["paths"] = {"state_dir": str(c.state_dir)}
     header = "# Written by solar-kiosk. The setup page changes these for you.\n\n"
     _write(path, header + _toml(conf), 0o644)

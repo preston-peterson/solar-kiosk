@@ -250,6 +250,7 @@ class App:
                          "off": f is None and c.franklin_missing == "Off in the settings"},
             "tempest": {"enabled": c.tempest.enabled, "serial": c.tempest.serial},
             "units": c.units,
+            "layout": c.layout,
         }
 
     def settings_from(self, body: dict) -> cfg.Config:
@@ -291,12 +292,23 @@ class App:
         units = body.get("units", old.units)
         if units not in ("us", "metric"):
             raise ValueError("Units must be US or metric.")
+        layout = body.get("layout", old.layout)
+        if layout not in cfg.LAYOUTS:
+            raise ValueError("Pick a layout for the solar page.")
         # "Off in the settings" only for a device the page turned off, or Settings would show it off next time
         if enphase is not None:
             e_missing = cfg.Config.enphase_missing
         if franklin is not None:
             f_missing = cfg.Config.franklin_missing
-        return cfg.Config(enphase, franklin, tempest, units, old.state_dir, e_missing, f_missing)
+        return cfg.Config(enphase, franklin, tempest, units, old.state_dir, e_missing, f_missing, layout)
+
+    def only_display_changed(self, new: cfg.Config) -> bool:
+        """True when new settings differ from the running ones only in what the page shows (layout, units, why a
+        device is missing): the page picks those up within 5 seconds, so the readers needn't restart."""
+        old = self.config
+        return old is not None and dataclasses.replace(
+            new, layout=old.layout, units=old.units, enphase_missing=old.enphase_missing,
+            franklin_missing=old.franklin_missing) == old
 
 
 def make_web_app(app: App) -> web.Application:
@@ -400,6 +412,7 @@ def make_web_app(app: App) -> web.Application:
         return reply({"mode": app.mode, "demo": app.demo if app.mode == "demo" else None,
                       "attention": app.attention(), "setup_address": f"{app._address()}:{app.port}",
                       "units": app.config.units if app.config else "us", "devices": app.devices(),
+                      "layout": app.config.layout if app.config else cfg.Config.layout,
                       "backup": app.backup(),
                       "snapshot": dataclasses.asdict(app.snapshot) if app.snapshot else None})
 
@@ -472,6 +485,9 @@ def make_web_app(app: App) -> web.Application:
             return reply({"ok": False, "error": str(exc)}, 400)
         cfg.save(new, app.config_path)
         app.config_error = None
+        if app.only_display_changed(new):  # the page picks it up within 5 seconds; the readings carry on
+            app.config = new
+            return reply({"ok": True, "mode": app.mode, "page_only": True})
         await app.use(new)  # stops the old reader first, so it can't write the cache below again
         if new.enphase and new.enphase.uses_token:  # a token cached from an earlier email-and-password login
             (app.state_dir / "enphase-token").unlink(missing_ok=True)

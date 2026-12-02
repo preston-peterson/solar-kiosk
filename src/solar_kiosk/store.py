@@ -44,6 +44,31 @@ CREATE TABLE IF NOT EXISTS days (
 """
 
 
+def battery_today(series: list[dict], now: datetime) -> dict | None:
+    """What the battery did today, from the 5-minute averages: kWh it took in and kWh it gave out, and its lowest
+    and highest charge with when ("h": hours since local midnight, the start of those 5 minutes). None until
+    there's a battery reading today."""
+    flows = [p for p in series if p["battery_w"] is not None]
+    socs = [p for p in series if p["soc_pct"] is not None]
+    if not flows and not socs:
+        return None
+    now_h = (now - midnight(now.date(), now.tzinfo)).total_seconds() / 3600
+    charged = discharged = 0.0
+    for p in flows:  # the newest 5 minutes are still filling up: count only the part that has passed
+        kwh = p["battery_w"] * max(0.0, min(BUCKET_S / 3600, now_h - p["h"])) / 1000
+        if kwh > 0:
+            discharged += kwh
+        else:
+            charged -= kwh
+
+    def point(p: dict | None) -> dict | None:
+        return {"pct": p["soc_pct"], "h": p["h"]} if p else None
+
+    return {"charged_kwh": round(charged, 2), "discharged_kwh": round(discharged, 2),
+            "low": point(min(socs, key=lambda p: p["soc_pct"], default=None)),
+            "high": point(max(socs, key=lambda p: p["soc_pct"], default=None))}
+
+
 @dataclass
 class Day:
     day: date
@@ -266,5 +291,6 @@ class Store:
             last7.append({"day": day.isoformat(), **({k: round(getattr(d, k), 2) for k in
                                                       ("solar_kwh", "home_kwh", "import_kwh", "export_kwh")} if d else
                                                      dict.fromkeys(("solar_kwh", "home_kwh", "import_kwh", "export_kwh")))})
-        return {"day": today.isoformat(), "series": self.series(now), "week": last7, "totals": totals,
-                "first_day": first_day.isoformat()}
+        series = self.series(now)
+        return {"day": today.isoformat(), "series": series, "week": last7, "totals": totals,
+                "first_day": first_day.isoformat(), "battery": battery_today(series, now)}

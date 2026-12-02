@@ -34,7 +34,7 @@ same files sit in `~/.config/solar-kiosk/` and `~/.local/state/solar-kiosk/`.)
 | `/var/lib/solar-kiosk/config/solar-kiosk/auth.json` | The settings password **as a scrypt hash** (never the password), and the current sign-in key | Only `solar-kiosk` (600) |
 | `/var/lib/solar-kiosk/state/solar-kiosk/history.sqlite` | The energy history: 5-minute averages of solar, home use, grid, battery and sunlight for about a year, and a total for each day. No logins. | Only `solar-kiosk` (inside its 700 folder) |
 | `/var/lib/solar-kiosk/state/solar-kiosk/enphase-token` | Only with an Enphase email and password: the token Enphase issued, cached so the app doesn't sign in to Enphase on every start. Deleted when you switch to a token. | Only `solar-kiosk` (600) |
-| `/var/lib/solar-kiosk/config/solar-kiosk/config.toml` | The gateway's and the aGate's addresses, serial numbers, units: no passwords | Only `solar-kiosk` (inside its 700 folder) |
+| `/var/lib/solar-kiosk/config/solar-kiosk/config.toml` | The gateway's and the aGate's addresses, serial numbers, units, the page's layout: no passwords | Only `solar-kiosk` (inside its 700 folder) |
 
 The program itself is in `/opt/solar-kiosk/`, owned by root, so the app can't modify its own code. The service
 also runs with systemd's protections:
