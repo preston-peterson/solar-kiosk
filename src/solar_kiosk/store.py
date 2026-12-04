@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
 
-from .models import EnergyToday, Snapshot
+from .models import CircuitsToday, EnergyToday, Snapshot
 
 log = logging.getLogger(__name__)
 
@@ -40,6 +40,14 @@ CREATE TABLE IF NOT EXISTS days (
   solar_kwh REAL NOT NULL, home_kwh REAL NOT NULL, import_kwh REAL NOT NULL, export_kwh REAL NOT NULL,
   since TEXT,              -- the first reading, when the day is only partly covered
   peak_home_w REAL         -- the highest 5-minute average of home use
+);
+CREATE TABLE IF NOT EXISTS circuit_days (
+  day TEXT NOT NULL,       -- the local date, YYYY-MM-DD
+  channel INTEGER NOT NULL,-- the SEM-Meter's clamp, 1 to 16; 0 is the whole home over the same minutes
+  name TEXT,
+  kwh REAL NOT NULL,
+  since TEXT,              -- the meter's first reading, when the day is only partly covered
+  PRIMARY KEY (day, channel)
 );
 """
 
@@ -70,6 +78,33 @@ def battery_today(series: list[dict], now: datetime) -> dict | None:
 
 
 @dataclass
+class CircuitDay:
+    """Each circuit's energy today, by clamp, and the whole home's over the minutes the meter was read."""
+
+    kwh: dict[int, float] = field(default_factory=dict)
+    names: dict[int, str] = field(default_factory=dict)
+    home_kwh: float = 0.0
+    since: datetime | None = None
+
+    def rows(self, day: date) -> list[tuple]:
+        since = self.since.isoformat() if self.since else None
+        return [(day.isoformat(), 0, None, self.home_kwh, since)] + [
+            (day.isoformat(), n, self.names.get(n), kwh, since) for n, kwh in sorted(self.kwh.items())]
+
+    @classmethod
+    def from_rows(cls, rows: list[tuple]) -> CircuitDay | None:
+        if not rows:
+            return None
+        c = cls(since=datetime.fromisoformat(rows[0][4]) if rows[0][4] else None)
+        for _, n, name, kwh, _ in rows:
+            if n == 0:
+                c.home_kwh = kwh
+            else:
+                c.kwh[n], c.names[n] = kwh, name or f"Circuit {n}"
+        return c
+
+
+@dataclass
 class Day:
     day: date
     solar_kwh: float = 0.0
@@ -78,6 +113,7 @@ class Day:
     export_kwh: float = 0.0
     since: datetime | None = None
     peak_home_w: float | None = None
+    circuits: CircuitDay | None = None
 
     def row(self) -> tuple:
         return (self.day.isoformat(), self.solar_kwh, self.home_kwh, self.import_kwh, self.export_kwh,
@@ -126,6 +162,7 @@ class Store:
         self._day: Day | None = None
         self._bucket: _Bucket | None = None
         self._last: tuple[datetime, dict[str, float | None]] | None = None
+        self._last_circuits: dict[int, float] | None = None
         self._tz = None
         try:
             if path is not None:
@@ -146,16 +183,27 @@ class Store:
         if self._day is None or t.date() != self._day.day:
             self._new_day(t)
         d = self._day
+        circuits = {x.channel: max(0.0, x.watts) for x in s.circuits.circuits} if s.circuits else None
+        if s.circuits:
+            if d.circuits is None:  # the meter's first reading today
+                late = (t - midnight(t.date(), t.tzinfo)).total_seconds() > LATE_START_S
+                d.circuits = CircuitDay(since=t if late else None)
+            d.circuits.names.update({x.channel: x.name for x in s.circuits.circuits})
         if self._last is not None:
             lt, lv = self._last
             secs = (t - lt).total_seconds()
             if 0 < secs <= MAX_GAP_S and lt.date() == t.date():
                 h = secs / 3600
+                if circuits is not None and self._last_circuits is not None and d.circuits is not None:
+                    c, lc = d.circuits, self._last_circuits
+                    for n, w in circuits.items():
+                        c.kwh[n] = c.kwh.get(n, 0.0) + _trapezoid(lc.get(n), w, h)
+                    c.home_kwh += _trapezoid(lv["home_w"], v["home_w"], h, lambda w: max(w, 0.0))
                 d.solar_kwh += _trapezoid(lv["solar_w"], v["solar_w"], h, lambda w: max(w, 0.0))
                 d.home_kwh += _trapezoid(lv["home_w"], v["home_w"], h, lambda w: max(w, 0.0))
                 d.import_kwh += _trapezoid(lv["grid_w"], v["grid_w"], h, lambda w: max(w, 0.0))
                 d.export_kwh += _trapezoid(lv["grid_w"], v["grid_w"], h, lambda w: max(-w, 0.0))
-        self._last = (t, v)
+        self._last, self._last_circuits = (t, v), circuits
         if s.solar_today_kwh is not None and s.solar_today_since is None:  # a counter that covers the whole day
             d.solar_kwh = s.solar_today_kwh
         if s.franklin is not None and s.franklin.home_today_kwh is not None:  # the aGate's own, via the cloud
@@ -177,6 +225,8 @@ class Store:
         saved = self._read("SELECT * FROM days WHERE day = ?", (t.date().isoformat(),))
         if saved:
             self._day = Day.from_row(saved[0])  # a restart during the day: carry on
+            self._day.circuits = CircuitDay.from_rows(self._read(
+                "SELECT * FROM circuit_days WHERE day = ? ORDER BY channel", (t.date().isoformat(),)))
         else:
             late = (t - midnight(t.date(), t.tzinfo)).total_seconds() > LATE_START_S
             self._day = Day(t.date(), since=t if late and not running else None)
@@ -199,6 +249,9 @@ class Store:
 
     def _save_day(self, db: sqlite3.Connection) -> None:
         db.execute("INSERT OR REPLACE INTO days VALUES (?, ?, ?, ?, ?, ?, ?)", self._day.row())
+        if self._day.circuits is not None:
+            db.executemany("INSERT OR REPLACE INTO circuit_days VALUES (?, ?, ?, ?, ?)",
+                           self._day.circuits.rows(self._day.day))
 
     def close(self) -> None:
         """Write everything still in memory: call when stopping."""
@@ -229,8 +282,12 @@ class Store:
     # --- the demo's made-up history ------------------------------------------------------------------
 
     def prefill(self, days: Iterable[Day], buckets: Iterable[tuple[int, dict[str, float | None]]]) -> None:
+        days = list(days)
+
         def write(db: sqlite3.Connection) -> None:
             db.executemany("INSERT OR REPLACE INTO days VALUES (?, ?, ?, ?, ?, ?, ?)", [d.row() for d in days])
+            db.executemany("INSERT OR REPLACE INTO circuit_days VALUES (?, ?, ?, ?, ?)",
+                           [r for d in days if d.circuits for r in d.circuits.rows(d.day)])
             db.executemany("INSERT OR REPLACE INTO buckets VALUES (?, ?, ?, ?, ?, ?, ?)",
                            [(ts, *(v.get(k) for k in FIELDS)) for ts, v in buckets])
         self._write(write)
@@ -241,8 +298,11 @@ class Store:
         d = self._day
         if d is None:
             return None
+        c = d.circuits
+        circuits = CircuitsToday({n: round(k, 3) for n, k in c.kwh.items()}, round(c.home_kwh, 3), c.since,
+                                 dict(c.names)) if c else None
         return EnergyToday(round(d.solar_kwh, 3), round(d.home_kwh, 3), round(d.import_kwh, 3), round(d.export_kwh, 3),
-                           since=d.since, peak_home_w=d.peak_home_w)
+                           since=d.since, peak_home_w=d.peak_home_w, circuits=circuits)
 
     def days(self, first: date, last: date) -> dict[date, Day]:
         out = {Day.from_row(r).day: Day.from_row(r) for r in self._read(

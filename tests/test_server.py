@@ -56,7 +56,7 @@ async def paired(client, app):
 def test_the_page_gets_today_backup_and_history(tmp_path):
     async def test(client, app):
         d = await (await client.get("/api/now")).json()
-        assert d["devices"] == {"enphase": True, "franklin": True, "tempest": True}
+        assert d["devices"] == {"enphase": True, "franklin": True, "tempest": True, "circuits": True}
         today = d["snapshot"]["today"]
         assert today["home_kwh"] > 1 and today["solar_kwh"] > 1  # the demo has been running since midnight
         assert d["backup"]["usable_kwh"] > 0 and len(d["backup"]["hours"]) == 3
@@ -77,7 +77,8 @@ def test_the_page_gets_today_backup_and_history(tmp_path):
 def test_live_devices_follow_the_settings(tmp_path):
     async def test(client, app):
         d = await (await client.get("/api/now")).json()
-        assert d["mode"] == "live" and d["devices"] == {"enphase": False, "franklin": True, "tempest": True}
+        assert d["mode"] == "live" and d["devices"] == {"enphase": False, "franklin": True, "tempest": True,
+                                                    "circuits": False}
 
     with_client(tmp_path, test, setup=True)
 
@@ -289,6 +290,76 @@ def test_live_problems_shown_on_the_screen(tmp_path):
         assert app.mode == "live"
         app.snapshot = NS(enphase_error=None, franklin_error="Couldn't log in", franklin_updated=None)
         assert app.attention() == ["Can't read the aGate: Couldn't log in"]
+
+    with_client(tmp_path, test, setup=True)
+
+
+def test_circuits_settings_keep_the_password_secret(tmp_path):
+    async def test(client, app):
+        await paired(client, app)
+        body = {"enphase": None, "franklin": {"use": "modbus", "host": "192.0.2.20"},
+                "circuits": {"host": "", "port": "", "username": "solar-kiosk", "password": "example-kiosk-pw", "serial": "EXAMPLE01"}}
+        assert (await (await client.post("/api/setup/save", json=body)).json())["ok"]
+        saved = cfg.load(app.config_path).circuits
+        assert (saved.host, saved.port, saved.password, saved.serial) == ("homeassistant.local", 1883, "example-kiosk-pw", "EXAMPLE01")
+        state = await (await client.get("/api/setup/state")).json()
+        assert state["circuits"] == {"on": True, "host": "homeassistant.local", "port": 1883, "username": "solar-kiosk",
+                                     "has_password": True, "serial": "EXAMPLE01"}
+        assert "example-kiosk-pw" not in await (await client.get("/api/setup/state")).text()
+        assert (await (await client.get("/api/now")).json())["devices"]["circuits"] is True
+        body["circuits"] = {**body["circuits"], "password": "", "port": "18830"}  # blank: keep the saved one
+        assert (await (await client.post("/api/setup/save", json=body)).json())["ok"]
+        assert cfg.load(app.config_path).circuits.password == "example-kiosk-pw"
+        body["circuits"]["username"] = "someone-else"  # another login: the old password doesn't go with it
+        assert (await (await client.post("/api/setup/save", json=body)).json())["ok"]
+        assert cfg.load(app.config_path).circuits.password == ""
+        del body["circuits"]  # a page from before the SEM-Meter keeps it
+        assert (await (await client.post("/api/setup/save", json=body)).json())["ok"]
+        assert cfg.load(app.config_path).circuits.username == "someone-else"
+        body["circuits"] = None
+        assert (await (await client.post("/api/setup/save", json=body)).json())["ok"]
+        assert cfg.load(app.config_path).circuits is None and "circuits" not in cfg.secrets_path(app.config_path).read_text()
+
+    with_client(tmp_path, test)
+
+
+@pytest.mark.parametrize(("circuits", "error"), [({"host": "x; rm -rf ~"}, "doesn't look right"),
+                                                 ({"port": "99999"}, "port"), ({"port": "abc"}, "port")])
+def test_save_refuses_a_bad_broker(tmp_path, circuits, error):
+    async def test(client, app):
+        await paired(client, app)
+        r = await client.post("/api/setup/save", json={"franklin": {"use": "modbus", "host": "192.0.2.20"}, "circuits": circuits})
+        assert r.status == 400 and error in (await r.json())["error"]
+
+    with_client(tmp_path, test)
+
+
+def test_circuits_test_uses_the_saved_password(tmp_path):
+    async def test(client, app):
+        await paired(client, app)
+        app.config = cfg.Config(circuits=cfg.CircuitsConfig(username="solar-kiosk", password="example-kiosk-pw"))
+        asked = []
+
+        async def stand_in(host, port, username, password, *, serial=""):
+            asked.append((host, port, username, password))
+            return checks.Result(True, "Found your SEM-Meter (EXAMPLE01)")
+        app.check_circuits = stand_in
+        r = await (await client.post("/api/setup/circuits", json={"host": "192.0.2.30", "username": "solar-kiosk"})).json()
+        assert r["ok"] and asked == [("192.0.2.30", 1883, "solar-kiosk", "example-kiosk-pw")]
+        r = await (await client.post("/api/setup/circuits", json={"host": "not an address"})).json()
+        assert not r["ok"] and len(asked) == 1
+        client.session.cookie_jar.clear()
+        assert (await client.post("/api/setup/circuits", json={})).status == 403
+
+    with_client(tmp_path, test)
+
+
+def test_circuit_problems_shown_on_the_screen(tmp_path):
+    async def test(client, app):
+        app.config = cfg.Config(franklin=app.config.franklin, circuits=cfg.CircuitsConfig())
+        app.snapshot = NS(enphase_error=None, franklin_error=None, franklin_updated=None,
+                          circuits_error="No answer from homeassistant.local.")
+        assert app.attention() == ["Can't read the circuits: No answer from homeassistant.local."]
 
     with_client(tmp_path, test, setup=True)
 

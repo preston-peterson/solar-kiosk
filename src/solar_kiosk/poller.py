@@ -12,6 +12,7 @@ from typing import Any, Protocol, TypeVar
 from . import combine
 from .daily import DailySolar
 from .models import EnphaseReading, FranklinReading, Snapshot
+from .sources.semmeter import MeterState
 from .sources.tempest import TempestState
 from .store import Store
 
@@ -58,8 +59,10 @@ class Poller:
         clock: Callable[[], datetime] = lambda: datetime.now().astimezone(),
         before_tick: Callable[[], Any] | None = None,
         store: Store | None = None,
+        circuits: MeterState | None = None,
     ) -> None:
         self.enphase, self.franklin, self.tempest, self.daily = enphase, franklin, tempest, daily
+        self.circuits = circuits  # a SEM-Meter, heard through an MQTT broker
         self.store = store or Store(None)  # today's energy and the history for the charts
         self.interval_s = interval_s
         min_franklin = getattr(franklin, "min_interval_s", 0)
@@ -124,7 +127,11 @@ class Poller:
             franklin_error=f_err,
             franklin_updated=self._franklin_updated,
             weather=self.tempest.weather() if self.tempest else None,
+            circuits=self.circuits.reading() if self.circuits else None,
+            circuits_error=self.circuits.problem() if self.circuits else None,
         )
+        if self.circuits:
+            self._log_change("SEM-Meter", snapshot.circuits_error)
         return replace(snapshot, today=self.store.add(snapshot))
 
     def _log_change(self, name: str, error: str | None) -> None:

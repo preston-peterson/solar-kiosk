@@ -64,6 +64,21 @@ class TempestConfig:
     serial: str = ""
 
 
+MQTT_PORT = 1883
+BROKER = "homeassistant.local"  # Home Assistant's own address, where its Mosquitto broker usually is
+
+
+@dataclass(frozen=True)
+class CircuitsConfig:
+    """A Fusion Energy SEM-Meter, read from the MQTT broker it sends its readings to (usually Home Assistant's)."""
+
+    host: str = BROKER
+    port: int = MQTT_PORT
+    username: str = ""
+    password: str = ""
+    serial: str = ""  # which meter, if the broker hears from more than one; filled in by the settings page
+
+
 LAYOUTS = ("pages", "tiles")  # the solar page: rotating pages, or tiles + chart (everything on one screen)
 
 
@@ -89,6 +104,7 @@ class Config:
     enphase_missing: str = "Not set up yet"
     franklin_missing: str = "Not set up yet"
     layout: str = "pages"
+    circuits: CircuitsConfig | None = None
 
     def with_enphase(self, **changes) -> Config:
         return replace(self, enphase=replace(self.enphase or EnphaseConfig(), **changes))
@@ -175,7 +191,13 @@ def load(path: Path | None = None) -> Config:
         port=int(t_raw.get("port", 50222)),
         serial=str(t_raw.get("serial", "")),
     )
-    return Config(enphase, franklin, tempest, units, state_dir, enphase_missing, franklin_missing, layout)
+    circuits = None
+    c_raw, c_sec = raw.get("circuits", {}), secrets.get("circuits", {})
+    if c_raw and c_raw.get("enabled", True) is not False:
+        circuits = CircuitsConfig(host=str(c_raw.get("host") or BROKER).strip(), port=int(c_raw.get("port", MQTT_PORT)),
+                                  username=str(c_sec.get("username", "")), password=str(c_sec.get("password", "")),
+                                  serial=str(c_raw.get("serial", "")))
+    return Config(enphase, franklin, tempest, units, state_dir, enphase_missing, franklin_missing, layout, circuits)
 
 
 def _toml(sections: dict[str, dict]) -> str:
@@ -226,6 +248,9 @@ def save(c: Config, path: Path | None = None) -> None:
     else:
         conf["franklin"] = {"source": "off"}
     conf["tempest"] = {"enabled": c.tempest.enabled, "port": c.tempest.port, "serial": c.tempest.serial}
+    if c.circuits:
+        conf["circuits"] = {"host": c.circuits.host, "port": c.circuits.port, "serial": c.circuits.serial}
+        secrets["circuits"] = {"username": c.circuits.username, "password": c.circuits.password}
     conf["display"] = {"units": c.units, "layout": c.layout}
     conf["paths"] = {"state_dir": str(c.state_dir)}
     header = "# Written by solar-kiosk. The setup page changes these for you.\n\n"

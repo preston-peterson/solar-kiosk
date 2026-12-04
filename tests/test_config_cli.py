@@ -148,3 +148,15 @@ def test_reset_password_command(tmp_path, capsys):
     auth.create("example-settings-pw")
     assert main(["reset-password", "--config", str(tmp_path / "config.toml")]) == 0
     assert not (tmp_path / "auth.json").exists() and "creates a new one" in capsys.readouterr().out
+
+
+def test_circuits_round_trip_with_the_login_kept_secret(tmp_path):
+    path = tmp_path / "config.toml"
+    c = cfg.Config(franklin=cfg.FranklinConfig(source="modbus", host="192.0.2.20"), state_dir=tmp_path,
+                   circuits=cfg.CircuitsConfig(host="192.0.2.30", port=18830, username="solar-kiosk",
+                                               password="example-kiosk-pw", serial="EXAMPLE01"))
+    cfg.save(c, path)
+    assert "example-kiosk-pw" not in path.read_text() and "example-kiosk-pw" in cfg.secrets_path(path).read_text()
+    assert cfg.load(path).circuits == c.circuits
+    cfg.save(cfg.Config(franklin=c.franklin, state_dir=tmp_path), path)
+    assert cfg.load(path).circuits is None

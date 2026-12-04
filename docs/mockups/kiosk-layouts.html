@@ -180,6 +180,21 @@ body[data-l="setting"] .for-kiosk, body:not([data-l="pages"]) .for-pages{display
 .bn .ts{font-size:1.05em}
 .bnow{justify-content:center}
 .bnow .meter{height:.6em;border-radius:.3em;margin-top:.3em}
+/* Circuits: each circuit's power now as a bar, and today's biggest users */
+.cirs{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:space-evenly;gap:.1em}
+.cr{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) 4.4em;align-items:center;gap:.8em}
+.cn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}
+.cb{height:.7em;border-radius:.35em;background:var(--gridline);overflow:hidden}
+.cb i{display:block;height:100%;background:var(--home);border-radius:inherit}
+.cr b{text-align:right;font-size:1.1em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cr b small{font-size:.65em;color:var(--ink2);margin-left:.2em;font-weight:500}
+.cr.dim .cn{color:var(--ink2)} .cr.dim .cb i{background:var(--muted)}
+.cfoot{font-size:.8em;color:var(--muted);margin-top:.45em}
+.cr.total{padding-bottom:.5em;border-bottom:1px solid var(--gridline)}
+.cr.total .cn{font-weight:700}
+.cr.total b{font-size:1.55em}
+.row b.big{font-size:1.5em}
+.rl .strong{color:var(--ink);font-weight:700}
 .stack>.card{flex:1}
 .pager{display:flex;gap:.5em;justify-content:center;flex-wrap:wrap}
 .pg{font-size:.85em;font-weight:600;white-space:nowrap;padding:.4em 1.1em;border-radius:99em;border:1px solid var(--border);background:var(--surface);color:var(--ink2);position:relative;overflow:hidden;cursor:pointer}
@@ -225,9 +240,12 @@ body[data-l="setting"] .for-kiosk, body:not([data-l="pages"]) .for-pages{display
 .kp.narrow .fl{font-size:54px} .kp.narrow .fc{font-size:46px} .kp.narrow .fn{font-size:78px} .kp.narrow .fu{font-size:34px}
 .kp.narrow .stack>.card{flex:none}
 .kp.narrow .hv{font-size:2.6em}
+.kp.narrow .cirs{gap:.55em}
+.kp.narrow .cr{grid-template-columns:minmax(0,8.4em) minmax(0,1fr) 4.1em;gap:.6em}
 .kp.narrow .rot{flex:none}
 .kp.narrow .pager{justify-content:stretch;gap:.35em}
 .kp.narrow .pg{flex:1;padding:.5em .3em}
+.kp.narrow .pager:has(.pg:nth-child(6)){display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}  /* six tabs: two rows of three */
 .kp.narrow .panels{grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:auto}
 .kp.narrow .fig b{font-size:2em}
 .kp.narrow .wx{display:grid;grid-template-columns:1fr 1fr;gap:.55em .8em}
@@ -310,9 +328,10 @@ body.full.showexit #exit{display:block}
   <ul>
     <li><b>Now</b> (the power flow, with backup time, self-powered and excess) for 12 seconds.</li>
     <li><b>Today</b> (both charts and the totals card) for 24 seconds, so the totals card can show today, this week, this month and this year, 6 seconds each, as you chose.</li>
-    <li><b>Battery</b><span class="nw">New</span> for 12 seconds, added from your answers: how full it is and what it's doing, today's charge chart, how long it would last if the grid went down, and what it charged and gave the home today.</li>
+    <li><b>Battery</b> for 12 seconds: how full it is and what it's doing, today's charge chart, how long it would last if the grid went down, and what it charged and gave the home today.</li>
+    <li><b>Circuits</b><span class="nw">New</span> for 12 seconds, once your SEM-Meter is connected: the whole home's use at the top, then what each circuit in the breaker panel is using right now, biggest first, and which used the most today. The circuit names here are made up; yours would come from the meter.</li>
     <li><b>History</b> (the last 7 days) and <b>Panels</b> (each panel) for 6 seconds each.</li>
-    <li>A full turn takes a minute. Tap a page's name to stay on it for a minute. On a phone the pages are tabs.</li>
+    <li>A full turn takes a minute, or 72 seconds with Circuits. Tap a page's name to stay on it for a minute. On a phone the pages are tabs.</li>
   </ul>
 
   <h3>The setting</h3>
@@ -370,6 +389,34 @@ const PERIODS = [
 ];
 /* invented microinverter serials: only the last 4 digits show */
 const SERIALS = (() => {const r = rng(77); return Array.from({length: 24}, () => String(1000 + Math.floor(r() * 9000)));})();
+/* invented circuits for the SEM-Meter's 16 clamps: a rough kW at hour t, scaled so the clamps see 90% of the home */
+const on=(t,a,b)=>t>=a-1e-9&&t<b-1e-9;
+const CIRCUITS=[
+  ['Heat pump',t=>.1+.35*bump(t,15,2.5)+.6*bump(t,19,1.5)],
+  ['Pool pump',t=>on(t,10,16)?.45:0],
+  ['Oven',t=>on(t,17.5,18.5)?1.2:0],
+  ['Dryer',t=>on(t,16,17.25)?1.1:0],
+  ['Washer',t=>on(t,9.5,10.5)?.45:0],
+  ['Kitchen',t=>.03+.3*bump(t,7.6,.4)+.25*bump(t,12.4,.35)+.4*bump(t,18.3,.5)],
+  ['Microwave',t=>on(t,7.5,7.75)||on(t,12.25,12.5)||on(t,18.25,18.5)?1:0],
+  ['Refrigerator',t=>.1+.04*Math.sin(t*5)],
+  ['Freezer',t=>.07+.03*Math.sin(t*3+1)],
+  ['Well pump',t=>on(t,6.75,7)||on(t,12,12.25)||on(t,18.5,18.75)||on(t,21,21.25)?.7:0],
+  ['Office',t=>on(t,8.5,17.5)?.16:.02],
+  ['Living room',t=>.05+.25*bump(t,20,1.5)],
+  ['Bedrooms',t=>.03+.1*bump(t,21.5,1)+.05*bump(t,7,.7)],
+  ['Lights',t=>.02+.3*bump(t,19.5,1.6)+.1*bump(t,6.8,.6)],
+  ['Bathrooms',t=>.01+.3*bump(t,7,.4)+.2*bump(t,21.8,.4)],
+  ['Garage',t=>.03],
+];
+function circuits(pts,last){
+  const share=t=>{const v=CIRCUITS.map(([,f])=>Math.max(0,f(t))), s=v.reduce((a,b)=>a+b,0);return v.map(x=>x/s*.9)};
+  const today=CIRCUITS.map(()=>0);
+  for(const p of pts) share(p.t).forEach((x,i)=>{today[i]+=p.home*x*DT});
+  const sh=share(last.t);
+  return {now:CIRCUITS.map(([n],i)=>({n,kw:last.home*sh[i]})).sort((a,b)=>b.kw-a.kw),
+    today:CIRCUITS.map(([n],i)=>({n,kwh:today[i]})).sort((a,b)=>b.kwh-a.kwh), restNow:last.home*.1};
+}
 function simulate(sc){
   const rnd=rng(sc.seed), pts=[]; let soc=sc.startSoc, drift=0;
   for(let i=0;i*DT<=sc.now+1e-9;i++){
@@ -435,7 +482,8 @@ function model(key){
     for(const d of DAYS.slice(P.from)){t.solar+=d.solar;t.home+=d.home;t.imp+=d.imp;t.exp+=d.exp}
     t.self=Math.round(100*(1-t.imp/t.home)); return t});
   const check=last.cur?{state:'info',icon:'info',pct:null}:{state:'good',icon:'good',pct:checkPct};
-  return {sc,pts,last,solar:last.solar,home:last.home,grid:last.grid,batt,soc,stale,outage,solarKwh,homeKwh,impKwh,expKwh,peak,
+  const circ=circuits(pts,last);
+  return {sc,pts,last,circ,solar:last.solar,home:last.home,grid:last.grid,batt,soc,stale,outage,solarKwh,homeKwh,impKwh,expKwh,peak,
     bState,bEta,bShort,bt,selfPct,excess,check,alert,week,panels,totals,backup:{now:usable/last.home,avg:usable/avgLoad,peak:usable/peakLoad}};
 }
 
@@ -469,8 +517,8 @@ const LOGO=`<svg class="logo" viewBox="0 0 64 64" role="img" aria-label="solar-k
   <path d="M10 52H54" stroke="var(--batt)" stroke-width="3.5" stroke-linecap="round"/></svg>`;
 
 /* ================= state ================= */
-const PAGE_MS=[12000,24000,12000,6000,6000], TP_MS=6000;  /* Today stays long enough for all four totals periods */
-const PAGES=['Now','Today','Battery','History','Panels'];
+const PAGE_MS=[12000,24000,12000,12000,6000,6000], TP_MS=6000;  /* Today stays long enough for all four totals periods */
+const PAGES=['Now','Today','Battery','Circuits','History','Panels'];
 const q=new URLSearchParams(location.hash.slice(1));
 const state={l:q.get('l')||'tiles',d:q.get('d')||'all',s:q.get('s')||'sunny',t:q.get('t')==='light'?'light':'dark',p:+(q.get('p')||0)%PAGES.length,pn:0,
   rot:q.get('r')!=='0',chk:q.get('c')==='1',tp:0,full:q.get('f')==='1'};
@@ -611,6 +659,18 @@ const PAGE_BODY=[
     ${backupCard(m)}${rowsCard('Battery today',[['Charged',k1(m.bt.chg),'kWh'],['Powered the home',k1(m.bt.dis),'kWh'],
       ['Lowest',Math.round(m.bt.lo.soc)+'%','at '+clock(m.bt.lo.t)],['Highest',Math.round(m.bt.hi.soc)+'%','at '+clock(m.bt.hi.t)],
       [m.stale?'Stored at last reading':'Stored now',k1(m.soc/100*CAP),`of ${k1(CAP)} kWh`]])}`,
+  (m,size)=>{const c=m.circ, live=c.now.filter(x=>x.kw>=.005), off=c.now.filter(x=>x.kw<.005).map(x=>x.n);
+     const lim=size==='narrow'?live.length:8, rest=live.slice(lim), restKw=rest.reduce((a,x)=>a+x.kw,0);
+     const max=Math.max(.001,m.home,live[0]?live[0].kw:0);  /* each bar is its share of the whole home */
+     const wv=v=>v>=.995?`${v.toFixed(1)}<small>kW</small>`:`${Math.round(v*1000)}<small>W</small>`;
+     const bar=(n,v,cls='')=>`<div class="cr${cls}"><span class="cn">${n}</span><span class="cb"><i style="width:${Math.max(1.5,v/max*100).toFixed(1)}%"></i></span><b>${wv(v)}</b></div>`;
+     const bars=bar('Whole home',m.home,' total')+live.slice(0,lim).map(x=>bar(x.n,x.kw)).join('')+(rest.length?bar(`${rest.length} more circuits`,restKw,' dim'):'')+bar('Not on the meter',c.restNow,' dim');
+     const offTxt=!off.length?'Every circuit is using some power.':off.length<=4?`Off now: ${off.join(', ')}.`:`Off now: ${off.slice(0,3).join(', ')} and ${off.length-3} more.`;
+     const top=c.today.slice(0,5), others=c.today.slice(5), pct=v=>Math.round(100*v/m.homeKwh);
+     return `<section class="card"><div class="ch"><h3>Where the power goes now</h3></div>
+       <div class="cirs">${bars}</div><div class="cfoot">${offTxt}</div></section>
+       ${rowsCard('Today by circuit',[['<span class="strong">Whole home</span>',k1(m.homeKwh),'kWh','big'],...top.map(x=>[x.n,k1(x.kwh),`kWh · ${pct(x.kwh)}%`]),
+         [`The other ${others.length} circuits`,k1(others.reduce((a,x)=>a+x.kwh,0)),'kWh'],['Not on the meter',k1(m.homeKwh*.1),'kWh']])}`},
   m=>{const ws=m.week.reduce((a,d)=>a+d.solar,0), wh=m.week.reduce((a,d)=>a+d.home,0), best=m.week.reduce((a,d)=>d.solar>a.solar?d:a);
      return `<section class="card"><div class="ch"><h3>Last 7 days</h3><div class="legend"><span class="key"><i style="background:${COL.solar}"></i>Solar produced</span><span class="key"><i style="background:${COL.home}"></i>Home used</span></div></div><div class="chart" data-chart="week"></div></section>
        ${rowsCard('7-day totals',[['Solar produced',Math.round(ws),'kWh'],['Home used',Math.round(wh),'kWh'],['Excess',sgn(ws-wh,0),'kWh',ws>wh?'pos':''],['Best solar day',best.d,k1(best.solar)+' kWh'],['Days fully self-powered','5','of 7']])}`},

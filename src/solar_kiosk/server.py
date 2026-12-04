@@ -100,6 +100,24 @@ def agate_host(body: dict, saved: cfg.FranklinConfig) -> str:
     return host
 
 
+def circuits_from(body: dict, saved: cfg.CircuitsConfig) -> cfg.CircuitsConfig:
+    """The SEM-Meter's broker from the settings page, checked. A blank password keeps the saved one."""
+    host = str(body.get("host") or cfg.BROKER).strip()
+    if not HOST.fullmatch(host):
+        raise ValueError("The broker's address doesn't look right. Home Assistant's own address usually works, "
+                         "like homeassistant.local.")
+    try:
+        port = int(body.get("port") or cfg.MQTT_PORT)
+    except (TypeError, ValueError):
+        port = 0
+    if not 0 < port < 65536:
+        raise ValueError(f"The broker's port should be a number like {cfg.MQTT_PORT}.")
+    username = str(body.get("username", saved.username)).strip()
+    password = str(body.get("password") or (saved.password if username == saved.username else ""))
+    return cfg.CircuitsConfig(host=host, port=port, username=username, password=password,
+                              serial=str(body.get("serial", saved.serial)).strip())
+
+
 def is_local(request: web.Request) -> bool:
     """A request from the Pi itself: its own screen (physical presence) or a terminal on it."""
     return request.remote in ("127.0.0.1", "::1")
@@ -121,6 +139,7 @@ class App:
         self.mode = "demo"
         self.snapshot: Snapshot | None = None
         self.limiter = checks.TryLimiter()
+        self.check_circuits = checks.check_circuits  # tests swap in a stand-in
         self.auth = Auth(config_path.with_name("auth.json"))
         self.password_tries = checks.TryLimiter(max_failures=5)
         self._poller: Poller | None = None
@@ -199,14 +218,17 @@ class App:
                 out.append(f"Can't read the Enphase gateway: {s.enphase_error}")
             if s.franklin_error and self.config and self.config.franklin and s.franklin_updated is None:
                 out.append(f"Can't read the aGate: {s.franklin_error}")
+            if self.config and self.config.circuits and s.circuits_error:
+                out.append(f"Can't read the circuits: {s.circuits_error}")
         return out
 
     def devices(self) -> dict:
         """Which devices the page should expect readings from."""
         if self.mode == "demo" or self.config is None:
-            return {"enphase": True, "franklin": True, "tempest": True}
+            return {"enphase": True, "franklin": True, "tempest": True, "circuits": True}
         c = self.config
-        return {"enphase": c.enphase is not None, "franklin": c.franklin is not None, "tempest": c.tempest.enabled}
+        return {"enphase": c.enphase is not None, "franklin": c.franklin is not None, "tempest": c.tempest.enabled,
+                "circuits": c.circuits is not None}
 
     def backup(self) -> dict | None:
         """Hours the battery would last in an outage, at current use, today's average and today's peak."""
@@ -229,7 +251,7 @@ class App:
     def settings_view(self) -> dict:
         """The current settings for the setup page, without any passwords."""
         c = self.config or cfg.Config()
-        e, f = c.enphase, c.franklin
+        e, f, m = c.enphase, c.franklin, c.circuits
         token_expires = ""
         if e and e.uses_token:
             try:
@@ -249,6 +271,9 @@ class App:
                          "has_password": bool(f and f.password),
                          "off": f is None and c.franklin_missing == "Off in the settings"},
             "tempest": {"enabled": c.tempest.enabled, "serial": c.tempest.serial},
+            "circuits": {"on": m is not None, "host": m.host if m else cfg.BROKER, "port": m.port if m else cfg.MQTT_PORT,
+                         "username": m.username if m else "", "has_password": bool(m and m.password),
+                         "serial": m.serial if m else ""},
             "units": c.units,
             "layout": c.layout,
         }
@@ -295,12 +320,16 @@ class App:
         layout = body.get("layout", old.layout)
         if layout not in cfg.LAYOUTS:
             raise ValueError("Pick a layout for the solar page.")
+        circuits = old.circuits  # kept when the page doesn't say (one from before the SEM-Meter); null turns it off
+        if "circuits" in body:
+            m = body["circuits"]
+            circuits = circuits_from(m, old.circuits or cfg.CircuitsConfig()) if m is not None else None
         # "Off in the settings" only for a device the page turned off, or Settings would show it off next time
         if enphase is not None:
             e_missing = cfg.Config.enphase_missing
         if franklin is not None:
             f_missing = cfg.Config.franklin_missing
-        return cfg.Config(enphase, franklin, tempest, units, old.state_dir, e_missing, f_missing, layout)
+        return cfg.Config(enphase, franklin, tempest, units, old.state_dir, e_missing, f_missing, layout, circuits)
 
     def only_display_changed(self, new: cfg.Config) -> bool:
         """True when new settings differ from the running ones only in what the page shows (layout, units, why a
@@ -475,6 +504,15 @@ def make_web_app(app: App) -> web.Application:
     async def try_tempest(request):
         port = app.config.tempest.port if app.config else 50222
         return reply(await checks.check_tempest(port))
+
+    @routes.post("/api/setup/circuits")
+    @guarded
+    async def try_circuits(request):  # listens only: nothing is published to the broker
+        try:
+            m = circuits_from(await json_body(request), (app.config.circuits if app.config else None) or cfg.CircuitsConfig())
+        except ValueError as exc:
+            return reply(checks.Result(False, "Check the broker's details", str(exc)))
+        return reply(await app.check_circuits(m.host, m.port, m.username, m.password, serial=m.serial))
 
     @routes.post("/api/setup/save")
     @guarded

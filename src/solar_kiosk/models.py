@@ -69,6 +69,34 @@ class WeatherReading:
 
 
 @dataclass(frozen=True)
+class Circuit:
+    """One clamp of a SEM-Meter: the circuit it's on, and its power in watts (multiplier applied)."""
+
+    channel: int  # the clamp's number on the meter, 1 to 16
+    name: str
+    watts: float
+
+
+@dataclass(frozen=True)
+class CircuitsReading:
+    """The latest message from a Fusion Energy SEM-Meter, which measures the breaker panel's circuits."""
+
+    time: datetime
+    meter: str  # its serial number
+    circuits: tuple[Circuit, ...]
+
+
+@dataclass(frozen=True)
+class CircuitsToday:
+    """Each circuit's energy today, and the whole home's over the same minutes, so the two can be compared."""
+
+    kwh: dict[int, float]  # by clamp number
+    home_kwh: float
+    since: datetime | None = None  # set when these cover only part of today
+    names: dict[int, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
 class Value:
     """A combined figure and where it came from ("" = the preferred source)."""
 
@@ -86,6 +114,7 @@ class EnergyToday:
     export_kwh: float
     since: datetime | None = None  # set when these cover only part of today
     peak_home_w: float | None = None  # the highest 5-minute average of home use today
+    circuits: CircuitsToday | None = None  # with a SEM-Meter
 
 
 @dataclass(frozen=True)
@@ -110,3 +139,5 @@ class Snapshot:
     franklin_updated: datetime | None
     weather: WeatherReading | None
     today: EnergyToday | None = None
+    circuits: CircuitsReading | None = None
+    circuits_error: str | None = None

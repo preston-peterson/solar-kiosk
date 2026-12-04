@@ -17,6 +17,11 @@ enabled = true               # listens for the hub's UDP broadcast; must be on t
 port = 50222
 serial = ""                  # only needed if more than one Tempest is on the network, e.g. "ST-00000000"
 
+# [circuits]                 # optional: a Fusion Energy SEM-Meter, read from the MQTT broker it sends to
+# host = "homeassistant.local"   # the broker; Home Assistant's Mosquitto add-on is usually here
+# port = 1883
+# serial = ""                # filled in by the app; only matters if more than one meter sends to the broker
+
 [display]
 units = "us"                 # "us" (°F, mph, mi) or "metric"
 layout = "pages"             # the solar page: "pages" (rotating pages) or "tiles" (tiles + chart, nothing moves)

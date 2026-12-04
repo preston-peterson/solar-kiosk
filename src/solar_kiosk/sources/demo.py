@@ -14,8 +14,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 
-from ..models import EnphaseReading, FranklinReading
-from ..store import BUCKET_S, Day
+from ..models import Circuit, CircuitsReading, EnphaseReading, FranklinReading
+from ..store import BUCKET_S, CircuitDay, Day
 
 ARRAY_W = 7200  # invented 7.2 kW array
 DERATE = 0.85  # inverter, wiring and temperature losses at full sun
@@ -26,6 +26,42 @@ RESERVE_PCT = 20
 CHARGE_EFFICIENCY = 0.95
 SUNRISE_H, SUNSET_H = 5.5, 20.5  # a June day
 STEP_S = 60
+
+
+def _bump(h: float, centre: float, width: float) -> float:
+    return math.exp(-((h - centre) ** 2) / (2 * width * width))
+
+
+def _on(h: float, *spans: tuple[float, float]) -> bool:
+    return any(a <= h < b for a, b in spans)
+
+
+CIRCUITS = (  # invented: what a SEM-Meter's 16 clamps might be on, and a rough kW at hour h of the day
+    ("Heat pump", lambda h: .1 + .35 * _bump(h, 15, 2.5) + .6 * _bump(h, 19, 1.5)),
+    ("Pool pump", lambda h: .45 if _on(h, (10, 16)) else 0.0),
+    ("Oven", lambda h: 1.2 if _on(h, (17.5, 18.5)) else 0.0),
+    ("Dryer", lambda h: 1.1 if _on(h, (16, 17.25)) else 0.0),
+    ("Washer", lambda h: .45 if _on(h, (9.5, 10.5)) else 0.0),
+    ("Kitchen", lambda h: .03 + .3 * _bump(h, 7.6, .4) + .25 * _bump(h, 12.4, .35) + .4 * _bump(h, 18.3, .5)),
+    ("Microwave", lambda h: 1.0 if _on(h, (7.5, 7.75), (12.25, 12.5), (18.25, 18.5)) else 0.0),
+    ("Refrigerator", lambda h: .1 + .04 * math.sin(h * 5)),
+    ("Freezer", lambda h: .07 + .03 * math.sin(h * 3 + 1)),
+    ("Well pump", lambda h: .7 if _on(h, (6.75, 7), (12, 12.25), (18.5, 18.75), (21, 21.25)) else 0.0),
+    ("Office", lambda h: .16 if _on(h, (8.5, 17.5)) else .02),
+    ("Living room", lambda h: .05 + .25 * _bump(h, 20, 1.5)),
+    ("Bedrooms", lambda h: .03 + .1 * _bump(h, 21.5, 1) + .05 * _bump(h, 7, .7)),
+    ("Lights", lambda h: .02 + .3 * _bump(h, 19.5, 1.6) + .1 * _bump(h, 6.8, .6)),
+    ("Bathrooms", lambda h: .01 + .3 * _bump(h, 7, .4) + .2 * _bump(h, 21.8, .4)),
+    ("Garage", lambda h: .03),
+)
+METERED = 0.9  # the share of the home's use that the clamps see; the rest is on circuits without one
+
+
+def circuit_shares(h: float) -> list[float]:
+    """Each circuit's share of the home's use at hour h."""
+    v = [max(0.0, f(h)) for _, f in CIRCUITS]
+    total = sum(v)
+    return [x / total * METERED for x in v]
 
 
 @dataclass(frozen=True)
@@ -239,11 +275,24 @@ class DemoSystem:
         }
 
 
+    def circuits(self) -> CircuitsReading:
+        """What a SEM-Meter would say now: the home's use, split over the invented circuits."""
+        home, h = self._flows[1], self.t.hour + self.t.minute / 60
+        return CircuitsReading(self.t, "DEMO-METER", tuple(
+            Circuit(i + 1, name, round(home * share, 1)) for i, ((name, _), share) in enumerate(zip(CIRCUITS, circuit_shares(h)))))
+
     def today(self) -> Day:
         """Today so far, as the demo's history store should start it."""
         peak = max((v["home_w"] for _, v in self.samples[:-1]), default=None)
+        circuits = CircuitDay(names={i + 1: name for i, (name, _) in enumerate(CIRCUITS)})
+        for ts, v in self.samples[:-1]:
+            kwh = v["home_w"] * BUCKET_S / 3600 / 1000
+            at = datetime.fromtimestamp(ts, self.t.tzinfo)
+            for i, share in enumerate(circuit_shares(at.hour + at.minute / 60)):
+                circuits.kwh[i + 1] = circuits.kwh.get(i + 1, 0.0) + kwh * share
+            circuits.home_kwh += kwh
         return Day(self.t.date(), self.solar_today_wh / 1000, self.home_today_wh / 1000, self.import_today_wh / 1000,
-                   self.export_today_wh / 1000, peak_home_w=peak)
+                   self.export_today_wh / 1000, peak_home_w=peak, circuits=circuits)
 
 
 def past_days(system: DemoSystem, count: int = 400) -> list[Day]:
@@ -290,3 +339,16 @@ class DemoFranklin:
 
     async def close(self) -> None:
         pass
+
+
+class DemoMeter:
+    """The demo's SEM-Meter."""
+
+    def __init__(self, system: DemoSystem) -> None:
+        self.system = system
+
+    def reading(self) -> CircuitsReading:
+        return self.system.circuits()
+
+    def problem(self) -> None:
+        return None

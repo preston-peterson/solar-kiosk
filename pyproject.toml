@@ -12,6 +12,7 @@ dependencies = [
     "zeroconf>=0.136",
     "aiohttp>=3.9",
     "segno>=1.6",
+    "aiomqtt>=2.3,<3",
 ]
 
 [project.scripts]

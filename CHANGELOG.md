@@ -6,6 +6,31 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+The solar page can now show a Fusion Energy SEM-Meter's circuits, which the primary user asked for: a Circuits
+page with what each circuit in the breaker panel is using now and used today, against the whole home's use.
+
+### Added
+
+- A **Circuits** page in Rotating pages, after Battery, for 12 seconds, once a SEM-Meter is set up (see
+  `docs/mockups/kiosk-layouts.html`, approved by the primary user). On the left, the whole home's use now, then
+  each circuit's, biggest first, and what's not on the meter; on the right, today's whole home, the five
+  circuits that used the most and their share, and the rest. The header shows whether the meter is live.
+- **Circuits (SEM-Meter)** in Settings: the MQTT broker's address (`homeassistant.local` by default), a login,
+  and a **Test** button that lists the circuits it hears. The circuit names and each circuit's multiplier come
+  from the descriptions Home Assistant keeps on the broker, so there's nothing to type for each circuit. The
+  app only listens: it never publishes to the broker. Steps: `docs/setup.md`; making a login that can only read
+  the meter: `docs/security.md`.
+- `[circuits]` in the config file (the broker's `host`, `port` and the meter's `serial`) and in the secrets
+  file (`username`, `password`). Each circuit's total for each day is kept in the history file.
+- `/api/now` now includes `circuits` (each circuit's power now) and `today.circuits` (each circuit's energy
+  today, and the whole home's over the same minutes). The demo has a made-up meter too.
+
+### Changed
+
+- The whole home's use still comes from the Enphase gateway and the aGate, not the meter's mains clamps, which
+  with solar also see what's sold to the grid.
+- A new dependency: aiomqtt (with paho-mqtt).
+
 ## [0.4.0] - 2026-12-01
 
 The solar page now comes in the two layouts the primary user asked for, chosen in Settings: Rotating pages (the

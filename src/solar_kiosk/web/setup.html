@@ -82,7 +82,7 @@
 <body>
 <main>
   <h1>Solar settings</h1>
-  <p class="lead">Connect your solar panels, battery and weather station. Each one is tested as you go.
+  <p class="lead">Connect your solar panels, battery, weather station and circuit meter. Each one is tested as you go.
     <a href="/">Back to the solar page</a></p>
 
   <section id="create"><h2>First, create a settings password</h2>
@@ -243,12 +243,55 @@
       </div>
     </section>
 
+    <section id="circuits" class="off">
+      <div class="head"><div><h2>Circuits (SEM-Meter)</h2>
+        <p class="sub">What each circuit in the breaker panel is using, from the meter's messages to Home Assistant.</p></div>
+        <label class="switch"><input type="checkbox" data-have> I have this</label></div>
+      <div class="fields">
+        <ol class="steps">
+          <li><b>Make a login for the solar app on the MQTT broker</b>
+            In Home Assistant, open <b>Settings</b> → <b>Add-ons</b> (called <b>Apps</b> on newer versions) →
+            <b>Mosquitto broker</b> → <b>Configuration</b>. Under <b>Logins</b>, add a username (like
+            <code>solar-kiosk</code>) and a new password, click <b>Save</b>, then restart the broker. This login only
+            works on the broker: it can't sign in to Home Assistant.</li>
+          <li><b>Type the broker's details</b>
+            <label for="m-host">Broker address</label>
+            <input id="m-host" type="text" autocomplete="off" spellcheck="false" placeholder="homeassistant.local">
+            <label for="m-user">Username</label>
+            <input id="m-user" type="text" autocomplete="off" autocapitalize="off" spellcheck="false">
+            <label for="m-pass">Password</label>
+            <input id="m-pass" type="password" autocomplete="new-password"></li>
+          <li><b>Click Test</b>It listens for the meter for a few seconds, then lists the circuits it heard.
+            <br><button data-connect>Test</button>
+            <div class="result" data-out role="status"></div></li>
+        </ol>
+        <p class="note">The solar app only listens: it never sends anything to the broker, the meter or Home
+          Assistant. The circuit names come from Home Assistant, where the meter's setup script put them. The whole
+          home's use still comes from your Enphase gateway and aGate, because with solar the meter's mains clamps
+          also see what's sold to the grid.</p>
+        <details><summary>Something went wrong?</summary>
+          <p><b>"Couldn't find homeassistant.local":</b> type Home Assistant's address instead, the numbers you see
+            in the browser when you open it, like 192.0.2.30 (without the <code>:8123</code>).</p>
+          <p><b>"Didn't accept that username and password":</b> check the login from step 1, and that the broker was
+            restarted after saving it.</p>
+          <p><b>"No SEM-Meter is sending to this broker":</b> check the meter is online in its own app. In Home
+            Assistant, <b>Settings</b> → <b>Devices &amp; services</b> → <b>MQTT</b> → <b>Configure</b> can listen to
+            <code>SEMMETER/#</code> to show the meter's messages.</p>
+          <p>To let this login read only the meter, see the solar app's security notes (docs/security.md).</p>
+        </details>
+        <details><summary>More options</summary>
+          <label for="m-port">Broker port</label>
+          <input id="m-port" type="text" inputmode="numeric" autocomplete="off" placeholder="1883">
+        </details>
+      </div>
+    </section>
+
     <section id="layout">
       <h2>Solar page layout</h2>
       <p class="sub">How the solar page looks, on the Pi's own screen and on any phone, tablet or computer that opens it.</p>
       <div class="lays" role="radiogroup" aria-label="Solar page layout">
         <label><input type="radio" name="layout" value="tiles"><svg viewBox="0 0 160 100" aria-hidden="true"><rect width="160" height="100" fill="#0d0d0d"/><rect x="6" y="6" width="40" height="5" rx="2" fill="#555"/><rect x="6" y="15" width="34" height="20" rx="3" fill="#232322"/><rect x="10" y="19" width="12" height="3" rx="1" fill="#e0a01a"/><rect x="10" y="25" width="18" height="6" rx="1" fill="#777"/><rect x="43.5" y="15" width="34" height="20" rx="3" fill="#232322"/><rect x="47.5" y="19" width="12" height="3" rx="1" fill="#3987e5"/><rect x="47.5" y="25" width="18" height="6" rx="1" fill="#777"/><rect x="81" y="15" width="34" height="20" rx="3" fill="#232322"/><rect x="85" y="19" width="12" height="3" rx="1" fill="#9085e9"/><rect x="85" y="25" width="18" height="6" rx="1" fill="#777"/><rect x="118.5" y="15" width="34" height="20" rx="3" fill="#232322"/><rect x="122.5" y="19" width="12" height="3" rx="1" fill="#199e70"/><rect x="122.5" y="25" width="18" height="6" rx="1" fill="#777"/><rect x="6" y="39" width="96" height="34" rx="3" fill="#232322"/><path d="M11 68 C30 68 40 46 60 46 S85 60 97 60" stroke="#e0a01a" stroke-width="1.6" fill="none"/><rect x="106" y="39" width="48" height="34" rx="3" fill="#232322"/><path d="M110 64 C122 66 130 50 150 46" stroke="#199e70" stroke-width="1.6" fill="none"/><rect x="6" y="77" width="88" height="11" rx="3" fill="#232322"/><rect x="98" y="77" width="56" height="11" rx="3" fill="#232322"/><rect x="6" y="91" width="148" height="5" rx="2" fill="#232322"/></svg><b>Tiles + chart</b><small>Everything on one screen: the numbers, today's charts, backup time and excess. Nothing moves.</small></label>
-        <label><input type="radio" name="layout" value="pages" checked><svg viewBox="0 0 160 100" aria-hidden="true"><rect width="160" height="100" fill="#0d0d0d"/><rect x="6" y="6" width="40" height="5" rx="2" fill="#555"/><rect x="6" y="15" width="94" height="66" rx="3" fill="#232322"/><path d="M53 28V64M24 48H84" stroke="#3d3d3a" stroke-width="2"/><circle cx="53" cy="26" r="8" fill="#232322" stroke="#e0a01a" stroke-width="2"/><circle cx="53" cy="68" r="8" fill="#232322" stroke="#3987e5" stroke-width="2"/><circle cx="22" cy="48" r="8" fill="#232322" stroke="#9085e9" stroke-width="2"/><circle cx="84" cy="48" r="8" fill="#232322" stroke="#199e70" stroke-width="2"/><rect x="104" y="15" width="50" height="20" rx="3" fill="#232322"/><rect x="104" y="38" width="50" height="20" rx="3" fill="#232322"/><rect x="104" y="61" width="50" height="20" rx="3" fill="#232322"/><rect x="44" y="84" width="12" height="4" rx="2" fill="#c3c2b7"/><rect x="59" y="84" width="12" height="4" rx="2" fill="#3d3d3a"/><rect x="74" y="84" width="12" height="4" rx="2" fill="#3d3d3a"/><rect x="89" y="84" width="12" height="4" rx="2" fill="#3d3d3a"/><rect x="104" y="84" width="12" height="4" rx="2" fill="#3d3d3a"/><rect x="6" y="91" width="148" height="5" rx="2" fill="#232322"/></svg><b>Rotating pages</b><small>One topic at a time, bigger: Now, Today, Battery, History and Panels take turns.</small></label>
+        <label><input type="radio" name="layout" value="pages" checked><svg viewBox="0 0 160 100" aria-hidden="true"><rect width="160" height="100" fill="#0d0d0d"/><rect x="6" y="6" width="40" height="5" rx="2" fill="#555"/><rect x="6" y="15" width="94" height="66" rx="3" fill="#232322"/><path d="M53 28V64M24 48H84" stroke="#3d3d3a" stroke-width="2"/><circle cx="53" cy="26" r="8" fill="#232322" stroke="#e0a01a" stroke-width="2"/><circle cx="53" cy="68" r="8" fill="#232322" stroke="#3987e5" stroke-width="2"/><circle cx="22" cy="48" r="8" fill="#232322" stroke="#9085e9" stroke-width="2"/><circle cx="84" cy="48" r="8" fill="#232322" stroke="#199e70" stroke-width="2"/><rect x="104" y="15" width="50" height="20" rx="3" fill="#232322"/><rect x="104" y="38" width="50" height="20" rx="3" fill="#232322"/><rect x="104" y="61" width="50" height="20" rx="3" fill="#232322"/><rect x="44" y="84" width="12" height="4" rx="2" fill="#c3c2b7"/><rect x="59" y="84" width="12" height="4" rx="2" fill="#3d3d3a"/><rect x="74" y="84" width="12" height="4" rx="2" fill="#3d3d3a"/><rect x="89" y="84" width="12" height="4" rx="2" fill="#3d3d3a"/><rect x="104" y="84" width="12" height="4" rx="2" fill="#3d3d3a"/><rect x="6" y="91" width="148" height="5" rx="2" fill="#232322"/></svg><b>Rotating pages</b><small>One topic at a time, bigger: Now, Today, Battery, Circuits, History and Panels take turns.</small></label>
       </div>
       <p class="note">Saving switches the solar page on every screen within a few seconds. You can change it back any time.</p>
     </section>
@@ -276,7 +319,7 @@
   </div>
 </main>
 <script>
-const found = { enphase: {}, franklin: {}, tempest: {} };
+const found = { enphase: {}, franklin: {}, tempest: {}, circuits: {} };
 const $ = (s, root = document) => root.querySelector(s);
 
 async function api(path, body) {
@@ -317,7 +360,7 @@ $('#signout').onclick = () => auth('/api/auth/logout', {}, $('#signout').closest
 
 function have(id) { return $('#' + id + ' [data-have]').checked; }
 
-for (const id of ['enphase', 'franklin', 'tempest']) {
+for (const id of ['enphase', 'franklin', 'tempest', 'circuits']) {
   const box = $('#' + id + ' [data-have]');
   box.addEventListener('change', () => $('#' + id).classList.toggle('off', !box.checked));
 }
@@ -389,13 +432,18 @@ function franklinBody() {
     : { use: 'cloud', email: $('#f-user').value, password: $('#f-pass').value, gateway_id: found.franklin.gateway_id || '' };
 }
 
+function circuitsBody() {
+  return { host: $('#m-host').value.trim(), port: $('#m-port').value.trim(), username: $('#m-user').value.trim(),
+           password: $('#m-pass').value, serial: found.circuits.serial || '' };
+}
+
 // --- Connect buttons ------------------------------------------------------------------------------
 async function connect(id, extra = {}) {
   const box = id === 'enphase' ? $('#enphase ol.by-' + eUse()) : id === 'franklin' ? $('#franklin ol.by-' + fUse()) : $('#' + id);
   const btn = $('[data-connect]', box), out = $('[data-out]', box);
-  const body = id === 'enphase' ? enphaseBody(extra) : id === 'franklin' ? franklinBody() : {};
+  const body = id === 'enphase' ? enphaseBody(extra) : id === 'franklin' ? franklinBody() : id === 'circuits' ? circuitsBody() : {};
   btn.disabled = true;
-  show(out, 'wait', id === 'tempest' ? 'Listening for the weather station…' : 'Connecting…',
+  show(out, 'wait', id === 'tempest' ? 'Listening for the weather station…' : id === 'circuits' ? 'Listening for the meter…' : 'Connecting…',
        id === 'enphase' && !body.host ? ' Looking for the gateway on your network. This takes up to a minute.' : '');
   try {
     const r = await api('/api/setup/' + id, body);
@@ -417,6 +465,7 @@ $('#save').onclick = async () => {
     enphase: have('enphase') ? enphaseBody() : null,
     franklin: have('franklin') ? franklinBody() : null,
     tempest: { enabled: have('tempest'), serial: found.tempest.serial || '' },
+    circuits: have('circuits') ? circuitsBody() : null,
     units,
     layout,
   };
@@ -453,7 +502,13 @@ $('#save').onclick = async () => {
   $('#f-user').value = s.franklin.email; pw($('#f-pass'), s.franklin.has_password);
   found.franklin = { gateway_id: s.franklin.gateway_id };
   found.tempest = { serial: s.tempest.serial };
-  for (const [id, off] of [['enphase', s.enphase.off], ['franklin', s.franklin.off], ['tempest', !s.tempest.enabled]]) {
+  if (s.circuits) {
+    $('#m-host').value = s.circuits.host; $('#m-user').value = s.circuits.username; pw($('#m-pass'), s.circuits.has_password);
+    if (s.circuits.port !== 1883) $('#m-port').value = s.circuits.port;
+    found.circuits = { serial: s.circuits.serial };
+  }
+  for (const [id, off] of [['enphase', s.enphase.off], ['franklin', s.franklin.off], ['tempest', !s.tempest.enabled],
+                           ['circuits', !(s.circuits && s.circuits.on)]]) {
     $('#' + id + ' [data-have]').checked = !off; $('#' + id).classList.toggle('off', off);
   }
   $('input[name=units][value=' + s.units + ']').checked = true;

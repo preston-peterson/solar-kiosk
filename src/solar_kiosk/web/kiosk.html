@@ -175,6 +175,23 @@ a{color:inherit}
 .hub{fill:var(--surface);stroke:var(--axis);stroke-width:4}
 .nic{fill:none;stroke:var(--ink2);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 
+/* Circuits: each circuit's power now as a bar, and today's biggest users */
+.cirs{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:space-evenly;gap:.1em}
+.cr{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) 4.4em;align-items:center;gap:.8em}
+.cn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink);min-width:0}
+.cb{height:.7em;border-radius:.35em;background:var(--gridline);overflow:hidden}
+.cb i{display:block;height:100%;background:var(--home);border-radius:inherit}
+.cr b{text-align:right;font-size:1.1em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cr b small{font-size:.65em;color:var(--ink2);margin-left:.2em;font-weight:500}
+.cr.dim .cn{color:var(--ink2)} .cr.dim .cb i{background:var(--muted)}
+.cr.total{padding-bottom:.5em;border-bottom:1px solid var(--gridline)}
+.cr.total .cn{font-weight:700}
+.cr.total b{font-size:1.55em}
+.cfoot{font-size:.8em;color:var(--muted);margin-top:.45em}
+.row b.big{font-size:1.5em}
+.rl .cn{color:var(--ink2)}
+.rl .cn.strong{color:var(--ink);font-weight:700}
+
 /* tablet, upright */
 .kp.mid .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
 .kp.mid .tiles.n1>*,.kp.mid .tiles.n3>:last-child{grid-column:1/-1}
@@ -209,6 +226,9 @@ a{color:inherit}
 .kp.narrow .fig b{font-size:2em}
 .kp.narrow .pager{order:-1;justify-content:stretch;gap:.35em}
 .kp.narrow .pg{flex:1;padding:.5em .3em}
+.kp.narrow .pager:has(.pg:nth-child(6)){display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}  /* six tabs: two rows of three */
+.kp.narrow .cirs{gap:.55em}
+.kp.narrow .cr{grid-template-columns:minmax(0,8.4em) minmax(0,1fr) 4.1em;gap:.6em}
 .kp.narrow .panels{--pc:4;grid-auto-rows:auto}
 .kp.narrow .pn em{display:none}
 .kp.narrow .wx{display:grid;grid-template-columns:1fr 1fr;gap:.55em .8em}
@@ -271,7 +291,7 @@ const selfPct = (home, imp) => home > .05 && imp != null ? Math.max(0, Math.roun
 let NOW = null, HIST = null, histAt = 0, lastOk = 0, size = '', layout = '', page = 'now', phonePage = 'now', tp = 0;
 let pageTimer = null, totTimer = null, holdUntil = 0;
 const PAGES = {now: {name: 'Now', ms: 12000}, today: {name: 'Today', ms: 24000}, battery: {name: 'Battery', ms: 12000},
-  history: {name: 'History', ms: 6000}, panels: {name: 'Panels', ms: 6000}};  /* Today: long enough for all four totals */
+  circuits: {name: 'Circuits', ms: 12000}, history: {name: 'History', ms: 6000}, panels: {name: 'Panels', ms: 6000}};  /* Today: long enough for all four totals */
 const TP_MS = 6000, HOLD_MS = 60000;
 const ASK = new URLSearchParams(location.search);
 const TRY_LAYOUT = ['pages', 'tiles'].includes(ASK.get('layout')) ? ASK.get('layout') : null;  /* ?layout= tries one without changing the setting */
@@ -298,6 +318,7 @@ function model() {
 function pagesFor(m) {
   const out = ['now', 'today'];
   if (m.devices.franklin) out.push('battery');
+  if (m.devices.circuits) out.push('circuits');
   out.push('history');
   if (m.panels.length) out.push('panels');
   return out;
@@ -334,7 +355,7 @@ function header(m) {
   const chip = (on, name, bad, wait) => on ? `<span class="chip${bad ? ' bad' : wait ? ' wait' : ''}"><i></i>${name} ${bad ? 'offline' : wait ? 'waiting' : 'live'}</span>` : '';
   const s = m.s, wxAge = s.weather ? (new Date(s.time) - new Date(s.weather.time)) / 60000 : Infinity;
   const chips = chip(m.devices.enphase, 'Enphase', !!s.enphase_error) + chip(m.devices.franklin, 'aGate', !!s.franklin_error && !s.franklin)
-    + chip(m.devices.tempest, 'Tempest', false, wxAge > 5);
+    + chip(m.devices.tempest, 'Tempest', false, wxAge > 5) + chip(m.devices.circuits, 'Meter', !!s.circuits_error && !s.circuits);
   return `${LOGO}<span class="ttl">Home energy</span><div class="chips">${chips}</div>
     <div class="when" id="when"></div><a class="gear" href="/setup" aria-label="Settings" title="Settings">${ico('gear')}</a>`;
 }
@@ -430,6 +451,37 @@ function batteryDay(m) {
   const stored = m.cap && m.soc != null ? row('', 'Stored now', kwh(m.soc / 100 * m.cap / 1000), `of ${kwh(m.cap / 1000)} kWh`) : '';
   return {k: 'day', cls: 'card', html: `${head}<div class="rows">${row('', 'Charged', kwh(B.charged_kwh), 'kWh')}${row('', 'Powered the home', kwh(B.discharged_kwh), 'kWh')}
     ${B.low ? row('', 'Lowest', Math.round(B.low.pct) + '%', 'at ' + at(B.low)) : ''}${B.high ? row('', 'Highest', Math.round(B.high.pct) + '%', 'at ' + at(B.high)) : ''}${stored}</div>`};
+}
+/* the Circuits page: what a SEM-Meter's clamps see, against the whole home (from Enphase and the aGate, since the
+   meter's own mains clamps also see what's sold to the grid) */
+const watts = w => w >= 995 ? `${(w / 1000).toFixed(1)}<small>kW</small>` : `${Math.round(w)}<small>W</small>`;
+const total = (xs, f) => xs.reduce((a, x) => a + f(x), 0);
+function circuitsNow(m) {
+  const c = m.s.circuits, head = `<div class="ch"><h3>Where the power goes now</h3></div>`;
+  if (!c) return {k: 'cnow', cls: 'card', html: `${head}<div class="empty">${m.s.circuits_error ? esc(m.s.circuits_error) : 'Waiting for the SEM-Meter…'}</div>`};
+  const all = c.circuits.map(x => ({n: x.name, w: Math.max(0, x.watts)})).sort((a, b) => b.w - a.w);
+  const live = all.filter(x => x.w >= 5), off = all.filter(x => x.w < 5).map(x => x.n);
+  const lim = size === 'narrow' || live.length <= 9 ? live.length : 8, rest = live.slice(lim), home = m.home;  /* never "1 more" */
+  const max = Math.max(1, home || 0, live[0] ? live[0].w : 0);  /* each bar is its share of the whole home */
+  const bar = (n, w, cls = '') => `<div class="cr${cls}"><span class="cn">${esc(n)}</span><span class="cb"><i style="width:${Math.max(1.5, w / max * 100).toFixed(1)}%"></i></span><b>${watts(w)}</b></div>`;
+  const bars = (home != null ? bar('Whole home', home, ' total') : '') + live.slice(0, lim).map(x => bar(x.n, x.w)).join('')
+    + (rest.length ? bar(`${rest.length} more circuit${rest.length > 1 ? 's' : ''}`, total(rest, x => x.w), ' dim') : '')
+    + (home != null ? bar('Not on the meter', Math.max(0, home - total(all, x => x.w)), ' dim') : '');
+  const offTxt = !off.length ? 'Every circuit is using some power.' : off.length <= 4 ? `Off now: ${off.join(', ')}.` : `Off now: ${off.slice(0, 3).join(', ')} and ${off.length - 3} more.`;
+  return {k: 'cnow', cls: 'card', html: `${head}<div class="cirs">${bars}</div><div class="cfoot">${esc(offTxt)}</div>`};
+}
+function circuitsDay(m) {
+  const C = m.s.today && m.s.today.circuits, now = m.s.circuits;
+  const head = `<div class="ch"><h3>Today by circuit${C && C.since ? ` <span class="rng">· since ${hm(C.since)}</span>` : ''}</h3></div>`;
+  if (!C || !Object.keys(C.kwh).length) return {k: 'cday', cls: 'card', html: `${head}<div class="empty">Fills in as the day goes on.</div>`};
+  const names = {...C.names, ...Object.fromEntries((now ? now.circuits : []).map(x => [x.channel, x.name]))};
+  const list = Object.entries(C.kwh).map(([n, k]) => ({n: names[n] || `Circuit ${n}`, k})).sort((a, b) => b.k - a.k);
+  const top = list.slice(0, 5), others = list.slice(5), home = C.home_kwh;
+  const pct = k => home >= .05 ? ` · ${Math.round(100 * k / home)}%` : '', name = n => `<span class="cn">${esc(n)}</span>`;
+  return {k: 'cday', cls: 'card', html: `${head}<div class="rows">${row('', '<span class="cn strong">Whole home</span>', kwh(home), 'kWh', 'big')}
+    ${top.map(x => row('', name(x.n), kwh(x.k), 'kWh' + pct(x.k))).join('')}
+    ${others.length ? row('', name(others.length > 1 ? `The other ${others.length} circuits` : others[0].n), kwh(total(others, x => x.k)), 'kWh') : ''}
+    ${row('', name('Not on the meter'), kwh(Math.max(0, home - total(list, x => x.k))), 'kWh')}</div>`};
 }
 function historyCards() {
   let body = `<div class="ch"><h3>Last 7 days</h3></div><div class="empty">Adding up…</div>`;
@@ -554,6 +606,7 @@ const PAGE_BODY = {
   },
   today: m => m.devices.franklin ? {slots: [powerCard(m, true), socCard(m), totalsCard()]} : {cls: 'nob', slots: [powerCard(m), totalsCard()]},
   battery: m => ({slots: [batteryNow(m), socCard(m), backupCard(m), batteryDay(m)]}),
+  circuits: m => ({slots: [circuitsNow(m), circuitsDay(m)]}),
   history: () => ({slots: historyCards()}),
   panels: m => ({slots: panelCards(m)}),
 };

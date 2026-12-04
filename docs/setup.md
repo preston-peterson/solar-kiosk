@@ -123,10 +123,49 @@ only reads, and it never prints the aGate's serial number, so you can share its 
 If it says "Didn't hear a Tempest", check the hub is on the same home network as the solar app. If you don't
 have a Tempest, untick **I have this**.
 
-## 5. Save
+## 5. Circuits (SEM-Meter)
 
-Choose how the solar page looks: **Rotating pages** (one topic at a time: Now, Today, Battery, History and
-Panels take turns) or **Tiles + chart** (everything on one screen, nothing moves). Choose your units (°F and mph,
+Only if you have a Fusion Energy **SEM-Meter** in the breaker panel, set up in Home Assistant. The solar page
+then gets a **Circuits** page: what each circuit is using now, and which used the most today, against the whole
+home's use. Otherwise leave **I have this** unticked.
+
+The meter sends its readings to Home Assistant's MQTT broker (the **Mosquitto broker** add-on), and the solar app
+listens there too. It never sends anything to the broker, the meter or Home Assistant.
+
+1. **Make a login for the solar app on the broker.** In Home Assistant, open **Settings** → **Add-ons** (called
+   **Apps** on newer versions) → **Mosquitto broker** → **Configuration**. Under **Logins**, add:
+
+   ```yaml
+   - username: solar-kiosk
+     password: a-new-password-just-for-this
+   ```
+
+   Click **Save**, then restart the broker (its **Info** tab). This login works only on the broker: it can't
+   sign in to Home Assistant. To let it read only the meter, see
+   [security.md](security.md#a-sem-meters-circuits).
+2. **Type the broker's details:** its address (Home Assistant's own, `homeassistant.local`, usually works),
+   and the username and password from step 1.
+3. **Click Test.** The solar app listens for a few seconds, then lists the circuits it heard, by name.
+
+The circuit names come from Home Assistant, where the meter's community setup script put them, so there's
+nothing to type for each circuit. A circuit that counts double (a 240-volt circuit measured with one clamp) is
+counted double here too. The whole home's use still comes from the Enphase gateway and the aGate: with solar,
+the meter's mains clamps also see what's sold to the grid.
+
+If the test says:
+
+- **"Couldn't find homeassistant.local"**: type Home Assistant's address instead, the numbers in the browser's
+  address bar when you open it, like `192.0.2.30` (without `:8123`).
+- **"Didn't accept that username and password"**: check the login from step 1, and that the broker was
+  restarted after saving it.
+- **"No SEM-Meter is sending to this broker"**: check the meter is online in its own app. In Home Assistant,
+  **Settings** → **Devices & services** → **MQTT** → **Configure** can listen to `SEMMETER/#` to show its
+  messages.
+
+## 6. Save
+
+Choose how the solar page looks: **Rotating pages** (one topic at a time: Now, Today, Battery, Circuits,
+History and Panels take turns) or **Tiles + chart** (everything on one screen, nothing moves). Choose your units (°F and mph,
 or °C and km/h), then click **Save and start** at the bottom. The solar page switches from the demo to your own
 system within a minute.
 

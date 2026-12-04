@@ -19,7 +19,8 @@ reasonable for a home app. It also covers how to reduce them further if you want
 - The page uses plain `http://`, not `https://`, so things typed into it are **not encrypted** on your home
   network. That's normal for home devices, and it's the main reason this app must **never be opened to the
   internet**.
-- The app only **reads** your equipment. It never changes battery, inverter or grid settings.
+- The app only **reads** your equipment. It never changes battery, inverter or grid settings. With a SEM-Meter,
+  it signs in to your MQTT broker with a login of its own and only listens; it never publishes anything.
 
 ## What it stores, and where
 
@@ -30,11 +31,11 @@ same files sit in `~/.config/solar-kiosk/` and `~/.local/state/solar-kiosk/`.)
 
 | File (installed on a Pi) | What's in it | Who can read it |
 |---|---|---|
-| `/var/lib/solar-kiosk/config/solar-kiosk/secrets.toml` | The Enphase token, or the Enphase email and password if you chose those instead; the FranklinWH email and password, if you chose the FranklinWH account | Only the `solar-kiosk` user (file mode 600) |
+| `/var/lib/solar-kiosk/config/solar-kiosk/secrets.toml` | The Enphase token, or the Enphase email and password if you chose those instead; the FranklinWH email and password, if you chose the FranklinWH account; the MQTT broker's username and password, with a SEM-Meter | Only the `solar-kiosk` user (file mode 600) |
 | `/var/lib/solar-kiosk/config/solar-kiosk/auth.json` | The settings password **as a scrypt hash** (never the password), and the current sign-in key | Only `solar-kiosk` (600) |
-| `/var/lib/solar-kiosk/state/solar-kiosk/history.sqlite` | The energy history: 5-minute averages of solar, home use, grid, battery and sunlight for about a year, and a total for each day. No logins. | Only `solar-kiosk` (inside its 700 folder) |
+| `/var/lib/solar-kiosk/state/solar-kiosk/history.sqlite` | The energy history: 5-minute averages of solar, home use, grid, battery and sunlight for about a year, and a total for each day; with a SEM-Meter, each circuit's name and total for each day. No logins. | Only `solar-kiosk` (inside its 700 folder) |
 | `/var/lib/solar-kiosk/state/solar-kiosk/enphase-token` | Only with an Enphase email and password: the token Enphase issued, cached so the app doesn't sign in to Enphase on every start. Deleted when you switch to a token. | Only `solar-kiosk` (600) |
-| `/var/lib/solar-kiosk/config/solar-kiosk/config.toml` | The gateway's and the aGate's addresses, serial numbers, units, the page's layout: no passwords | Only `solar-kiosk` (inside its 700 folder) |
+| `/var/lib/solar-kiosk/config/solar-kiosk/config.toml` | The gateway's, the aGate's and the MQTT broker's addresses, serial numbers, units, the page's layout: no passwords | Only `solar-kiosk` (inside its 700 folder) |
 
 The program itself is in `/opt/solar-kiosk/`, owned by root, so the app can't modify its own code. The service
 also runs with systemd's protections:
@@ -54,7 +55,7 @@ readable by other users. Files are replaced whole, so a power cut can't leave on
 
 | Who | Can |
 |---|---|
-| Anyone on your home network | View the solar page: live power, today's chart, the totals for today, this week, month and year, the last 7 days, and the weather. See the settings page's password prompt. |
+| Anyone on your home network | View the solar page: live power, today's chart, the totals for today, this week, month and year, the last 7 days, the weather and, with a SEM-Meter, each circuit's use. See the settings page's password prompt. |
 | Someone with the settings password | Change the logins and other settings. They still can't see saved passwords: the page only says one is saved. |
 | Someone at the Pi's own screen | Reset the settings password (see below). |
 | Someone with administrator rights on the Pi, or its SD card | Everything, including reading the Enphase and FranklinWH logins. |
@@ -220,6 +221,68 @@ looking after it.
 - **To reduce it:** turn nightly updates off (`sudo /opt/solar-kiosk/install.sh --no-auto-update`) and update
   by hand after reading the release notes.
 
+**11. With a SEM-Meter, the circuits are read over plain MQTT, and the page shows them to the home network.**
+
+- **Risk:** the broker login and the meter's readings cross the home network unencrypted (MQTT on port 1883,
+  like the meter itself and most home setups). And a circuit's power says what's happening at home: the oven
+  on, the dryer running, lights out in the bedrooms. Anyone who can view the solar page can see that.
+- **Why it's acceptable:** the meter already sends the same readings unencrypted to the broker, so the solar
+  app adds no new exposure of them. The login is one made only for the solar app, so it can be changed or
+  removed without touching anything else. The page is only reachable on the home network.
+- **To reduce it:** give the solar app a login that can only read the meter (below). Leave the SEM-Meter off in
+  Settings if you'd rather the solar page didn't show circuits.
+
+## A SEM-Meter's circuits
+
+The solar app reads the meter from the MQTT broker it sends to, usually the **Mosquitto broker** add-on in Home
+Assistant. Use a login made only for it, under **Logins** in the add-on's **Configuration** (see
+[setup.md](setup.md#5-circuits-sem-meter)): a Home Assistant user account works too, but it can also sign in to
+Home Assistant itself.
+
+The app subscribes to two topics, and never publishes:
+
+- `SEMMETER/+/HA`: the meter's readings, about every 2 seconds.
+- `homeassistant/sensor/+/config`: Home Assistant's sensor descriptions, kept on the broker, which hold each
+  circuit's name and multiplier. The app skips every one that isn't the meter's.
+
+By default, any login on the broker can read and write every topic. To let the solar app's login only **read**
+those, turn on the add-on's access lists. Be careful: once they're on, **every login needs a line**, or what
+uses it stops working, including Home Assistant itself and the SEM-Meter.
+
+1. In the add-on's **Configuration**, turn on **customize** (in YAML: `customize: {active: true, folder:
+   mosquitto}`).
+2. Create the file `/share/mosquitto/acl.conf` (with the **File editor** or **Samba share** add-on), holding
+   one line:
+
+   ```text
+   acl_file /share/mosquitto/accesscontrollist
+   ```
+
+3. Create `/share/mosquitto/accesscontrollist`. Home Assistant needs `homeassistant` and `addons`. Add a line for
+   the login the SEM-Meter itself uses (in its app's MQTT settings), and for any other device or app that uses
+   the broker:
+
+   ```text
+   user addons
+   topic readwrite #
+
+   user homeassistant
+   topic readwrite #
+
+   user the-meters-login
+   topic readwrite #
+
+   user solar-kiosk
+   topic read SEMMETER/#
+   topic read homeassistant/sensor/#
+   ```
+
+4. Restart the broker. Check Home Assistant still shows the meter's circuits, then click **Test** in the solar
+   app's Settings.
+
+The solar app's login can then read the meter and the sensor descriptions, and nothing else. It can't publish
+anywhere: a message it tried to send would be dropped. (This setup was tested with Mosquitto 2.0.)
+
 ## Never put it on the internet
 
 solar-kiosk is not built to face the internet: no HTTPS, no protection against password guessing at internet
@@ -232,7 +295,9 @@ port (502), if it's on: never forward it.
 - **Never changes your equipment.** It only reads; it never changes battery mode, reserve, circuits or grid
   settings. Over Modbus it only ever sends read requests.
 - **Never sends your data anywhere** except to Enphase and FranklinWH (only with a FranklinWH account), to
-  read your own systems, and to GitHub, to check for updates. There's no tracking or telemetry.
+  read your own systems, and to GitHub, to check for updates. With a SEM-Meter, it only sends your MQTT broker
+  its login and the two topics it listens to.
+- **Never publishes to your MQTT broker.** There's no tracking or telemetry.
 - **Never writes passwords or tokens to its logs,** even with verbose logging on: the device libraries' detailed
   logging is always switched off.
 - **Never shows saved passwords** in the settings page or sends them back to a browser.

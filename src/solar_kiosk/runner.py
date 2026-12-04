@@ -17,7 +17,7 @@ from .store import Store
 
 
 def build_demo(scenario: str = "sunny", speed: float = 1.0, interval: float = 15) -> Poller:
-    from .sources.demo import DemoEnphase, DemoFranklin, DemoSystem, past_days
+    from .sources.demo import DemoEnphase, DemoFranklin, DemoMeter, DemoSystem, past_days
 
     system = DemoSystem(scenario, speed=speed)
     weather = TempestState(clock=system.clock)
@@ -41,12 +41,13 @@ def build_demo(scenario: str = "sunny", speed: float = 1.0, interval: float = 15
         clock=system.clock,
         before_tick=broadcast,
         store=store,
+        circuits=DemoMeter(system),
     )
 
 
 async def build_live(c: cfg.Config, config_path: Path | None = None, interval: float | None = None,
                      on_change: Callable[[cfg.Config], Any] | None = None) -> tuple[Poller, list]:
-    """A Poller for the real devices, plus things to close when it stops (the Tempest listener).
+    """A Poller for the real devices, plus things to close when it stops (the Tempest and SEM-Meter listeners).
 
     When the Enphase gateway is found at a new address, the settings are saved (if config_path is
     given) and on_change is told.
@@ -54,8 +55,9 @@ async def build_live(c: cfg.Config, config_path: Path | None = None, interval: f
     from .sources.agate_modbus import AGateModbus
     from .sources.enphase import EnphaseGateway
     from .sources.franklin import FranklinCloud
+    from .sources.semmeter import Listener, MeterState
 
-    enphase = franklin = weather = None
+    enphase = franklin = weather = meter = None
     closers = []
     current = c
 
@@ -80,6 +82,9 @@ async def build_live(c: cfg.Config, config_path: Path | None = None, interval: f
     if c.tempest.enabled:
         weather = TempestState(c.tempest.serial)
         closers.append(await tempest.listen(weather, port=c.tempest.port))
+    if c.circuits:
+        meter = MeterState(c.circuits.serial)
+        closers.append(Listener(meter, c.circuits.host, c.circuits.port, c.circuits.username, c.circuits.password))
     poller = Poller(
         enphase=enphase,
         franklin=franklin,
@@ -90,5 +95,6 @@ async def build_live(c: cfg.Config, config_path: Path | None = None, interval: f
         franklin_interval_s=c.franklin.poll_s if c.franklin else cfg.CLOUD_POLL_S,
         enphase_missing=c.enphase_missing,
         franklin_missing=c.franklin_missing,
+        circuits=meter,
     )
     return poller, closers

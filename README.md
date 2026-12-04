@@ -4,7 +4,8 @@ A full-screen solar and battery display for a Raspberry Pi and an HDMI screen. I
 **Enphase IQ Gateway** (local network), a **FranklinWH aGate** (local network over Modbus TCP, or the FranklinWH
 cloud) and a
 **WeatherFlow Tempest** weather station (local UDP broadcast), and combines them into one picture of
-what the house is doing.
+what the house is doing. With a Fusion Energy **SEM-Meter** in the breaker panel, it also shows what each
+circuit is using, read from Home Assistant's MQTT broker.
 
 Inspired by [FrankEnPoller](https://github.com/GasBandit/FrankEnPoller), a Windows tray app. A few of its rules
 for combining the two systems are re-implemented here; no code is shared.
@@ -22,8 +23,9 @@ two layouts, picked in Settings ([`docs/mockups/kiosk-layouts.html`](docs/mockup
 - **Rotating pages** (the default), one topic at a time: Now (a picture of the power flowing between solar,
   home, grid and battery, with backup time, self-powered and excess), Today (the day's charts, and totals for
   today, this week, this month and this year), Battery (its charge, how long it would last in an outage, and
-  what it charged and gave the home today), History (the last 7 days) and Panels (each solar panel). Tap a page
-  to stay on it for a minute.
+  what it charged and gave the home today), Circuits (with a SEM-Meter: what each circuit is using now and
+  used today, against the whole home), History (the last 7 days) and Panels (each solar panel). Tap a page to
+  stay on it for a minute.
 - **Tiles + chart**, everything on one screen: solar, home use, the grid (importing or exporting, and "Down" in
   an outage) and the battery, today's power and battery charts, backup time and today's excess. Nothing moves.
 - The weather from the Tempest along the bottom of both.
@@ -77,7 +79,8 @@ network. Until it's set up, it shows a demo and an **Open settings** button (and
 3. **FranklinWH:** the aGate's address, to read it directly over the home network (needs its Modbus TCP turned
    on), or the email and password from the FranklinWH app.
 4. **Tempest:** found automatically.
-5. Click **Save and start**.
+5. **SEM-Meter** (optional): a login on Home Assistant's MQTT broker. The circuit names come from Home Assistant.
+6. Click **Save and start**.
 
 Forgot the settings password? Reset it from the Pi's own screen, or run `solar-kiosk reset-password` on the Pi.
 
@@ -99,6 +102,9 @@ uv run pytest
   Assistant.
 - [franklinwh](https://github.com/richo/franklinwh-python) (MIT): the FranklinWH cloud API, which is
   unofficial and may change without notice.
+- [aiomqtt](https://github.com/empicano/aiomqtt) (BSD-3-Clause), with
+  [paho-mqtt](https://github.com/eclipse-paho/paho.mqtt.python) (EPL-2.0 or BSD-3-Clause): listening to the
+  SEM-Meter on an MQTT broker.
 
 ## License
 

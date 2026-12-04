@@ -190,3 +190,58 @@ class TryLimiter:
     def record(self, service: str, result: Result) -> None:
         if result.login_failed:
             self._failures.setdefault(service, []).append(self._clock())
+
+
+async def check_circuits(host: str, port: int, username: str, password: str, *, serial: str = "",
+                         listen_s: float = 8.0, make_client: Callable[..., Any] | None = None) -> Result:
+    """Sign in to the MQTT broker, listen for a SEM-Meter's message and its circuit names, and say what was found.
+    Only listens: nothing is published."""
+    from .sources import semmeter
+
+    state, heard = semmeter.MeterState(), asyncio.Event()
+    try:
+        async with (make_client or semmeter.client)(host, port, username, password) as c:
+            await c.subscribe(semmeter.METER_TOPIC)
+            await c.subscribe(semmeter.NAMES_TOPIC)
+
+            async def collect() -> None:
+                async for msg in c.messages:
+                    state.handle(str(msg.topic), msg.payload)
+                    if state.meters():
+                        heard.set()
+
+            task = asyncio.create_task(collect())
+            try:
+                await asyncio.wait_for(heard.wait(), listen_s)
+                await asyncio.sleep(1)  # the names are kept on the broker, so they come at once; just in case
+            except asyncio.TimeoutError:
+                pass
+            finally:
+                task.cancel()
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:
+        why, kind = semmeter.describe(exc, host, port)
+        tip = {"login": " Check the username and password from step 1: it's a login on the broker, which may not be "
+                        "the one you use for Home Assistant.",
+               "broker": " Check the Mosquitto broker is running: in Home Assistant, Settings → Add-ons → Mosquitto "
+                         "broker."}.get(kind, " Check the address: Home Assistant's own address usually works, like "
+                                              "homeassistant.local.")
+        return Result(False, "Couldn't connect to the broker", why + tip, login_failed=kind == "login")
+    meters = state.meters()
+    if not meters:
+        return Result(False, "Connected, but no SEM-Meter is sending to this broker",
+                      "Check the meter is online in its app. In Home Assistant, the MQTT settings can listen to "
+                      "SEMMETER/# to show its messages.")
+    state.serial = serial if serial in meters else meters[0]  # the saved one, else the newest
+    reading = state.reading()
+    named = bool(state.names(reading.meter))
+    circuits = [{"channel": x.channel, "name": x.name, "watts": x.watts} for x in reading.circuits]
+    detail = (f"It's reading {len(circuits)} circuits: " + ", ".join(x["name"] for x in circuits) + "." if named else
+              f"It's reading {len(circuits)} circuits, but their names aren't on the broker, so they're called "
+              f"Circuit 1 to {len(circuits)}. Setting the meter up in Home Assistant with the community script "
+              "puts them there.")
+    if len(meters) > 1:
+        detail += f" The broker also has {len(meters) - 1} other meter{'s' if len(meters) > 2 else ''}."
+    return Result(True, f"Found your SEM-Meter ({reading.meter})", detail,
+                  {"serial": reading.meter, "circuits": circuits, "named": named})

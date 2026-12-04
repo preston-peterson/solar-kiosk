@@ -177,3 +177,46 @@ def test_backup_estimate():
     assert b["usable_kwh"] == pytest.approx(15) and b["hours"] == [15.0, 7.5, None, None]
     assert combine.backup(55.0, None, 1000) is None and combine.backup(None, 30000, 1000) is None
     assert combine.backup(3.0, 30000, 1000)["hours"] == [0.0]  # below the floor: nothing to give
+
+
+# --- a SEM-Meter's circuits ----------------------------------------------------------------------------------
+
+from dataclasses import replace  # noqa: E402
+
+from solar_kiosk.models import Circuit, CircuitsReading  # noqa: E402
+
+
+def circ_snap(t, *watts, home=1000.0):
+    c = CircuitsReading(t, "EXAMPLE01", tuple(Circuit(i + 1, f"Example {i + 1}", w) for i, w in enumerate(watts)))
+    return replace(snap(t, home=home), circuits=c)
+
+
+def test_each_circuit_adds_up_with_the_home_over_the_same_minutes():
+    store, t = Store(None), START
+    store.add(snap(t))  # before the meter: counts for the home, not for the circuits
+    t += timedelta(minutes=5)
+    for _ in range(241):  # an hour, every 15 s
+        today = store.add(circ_snap(t, 400.0, 200.0, -50.0))
+        t += timedelta(seconds=15)
+    c = today.circuits
+    assert c.kwh == {1: pytest.approx(0.4), 2: pytest.approx(0.2), 3: 0.0}  # a negative reading counts as nothing
+    assert c.home_kwh == pytest.approx(1.0) and today.home_kwh == pytest.approx(1 + 5 / 60, abs=.001)
+    assert c.since is None and c.names[1] == "Example 1"
+
+
+def test_circuits_set_up_during_the_day_are_marked_partial_and_survive_a_restart(tmp_path):
+    path, t = tmp_path / "history.sqlite", NOON
+    store = Store(path)
+    for _ in range(41):
+        store.add(circ_snap(t, 600.0))
+        t += timedelta(seconds=15)
+    store.close()
+    again = Store(path)
+    today = again.add(circ_snap(t, 600.0))
+    assert today.circuits.since == NOON and today.circuits.kwh[1] == pytest.approx(0.1)
+    assert today.circuits.names == {1: "Example 1"}
+
+
+def test_no_meter_no_circuits():
+    store = Store(None)
+    assert store.add(snap(START)).circuits is None
