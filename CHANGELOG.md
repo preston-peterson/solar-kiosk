@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-03
+
 The solar page can now show a Fusion Energy SEM-Meter's circuits, which the primary user asked for: a Circuits
 page with what each circuit in the breaker panel is using now and used today, against the whole home's use.
 
@@ -148,7 +150,8 @@ simple placeholder while its final layout is chosen.
   then publishes a release with the wheel, the source archive, the locked requirements, `install.sh` and
   `SHA256SUMS`.
 
-[Unreleased]: https://github.com/preston-peterson/solar-kiosk/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/preston-peterson/solar-kiosk/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/preston-peterson/solar-kiosk/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/preston-peterson/solar-kiosk/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/preston-peterson/solar-kiosk/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/preston-peterson/solar-kiosk/compare/v0.1.0...v0.2.0
