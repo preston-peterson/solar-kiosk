@@ -6,6 +6,20 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- With an aGate read over Modbus, the power flow could show figures that don't add up. In one case the grid
+  brought in 6.9 kW and the battery "powered the home" with 6.8 kW, while the home used 9.0 kW. The figures are
+  now checked against each other on every reading:
+  - When the aGate's own grid meter makes them add up, its grid figure is used.
+  - When solar and grid already cover the home, and both grid meters agree, the battery shows as idle.
+  - Either way, the log gets a note at most every 10 minutes. The Battery page's totals use the corrected
+    figure too.
+- The Panels page's "Needs a look" row ran off its card when many panels were low. Three or more now show as a
+  count. They're still marked in the grid.
+- The Circuits page cut long circuit names short on big screens. The name column now grows with the card, up
+  to about twice its old width.
+
 ## [0.5.0] - 2026-12-03
 
 The solar page can now show a Fusion Energy SEM-Meter's circuits, which the primary user asked for: a Circuits

@@ -11,7 +11,7 @@ from typing import Any, Protocol, TypeVar
 
 from . import combine
 from .daily import DailySolar
-from .models import EnphaseReading, FranklinReading, Snapshot
+from .models import EnphaseReading, FranklinReading, Snapshot, Value
 from .sources.semmeter import MeterState
 from .sources.tempest import TempestState
 from .store import Store
@@ -22,6 +22,7 @@ T = TypeVar("T")
 
 FRANKLIN_RETRY = timedelta(seconds=60)  # while the aGate is failing, so timeouts don't pile up
 READ_TIMEOUT_S = 20
+OUT_OF_STEP_LOG_EVERY = timedelta(minutes=10)  # a note in the log when readings don't add up
 
 
 class Source(Protocol[T]):
@@ -42,6 +43,10 @@ async def _attempt(read: Callable[[], Awaitable[T]]) -> tuple[T | None, str | No
         return None, f"no answer in {READ_TIMEOUT_S} s"
     except Exception as exc:
         return None, str(exc) or getattr(exc, "status", "") or type(exc).__name__
+
+
+def _w(watts: float | None) -> str:
+    return "?" if watts is None else f"{watts:.0f}"
 
 
 class Poller:
@@ -76,6 +81,7 @@ class Poller:
         self._franklin_updated: datetime | None = None
         self._next_franklin: datetime | None = None
         self._errors: dict[str, str | None] = {}
+        self._out_of_step, self._out_of_step_logged = 0, None
 
     async def tick(self) -> Snapshot:
         if self._before_tick:
@@ -109,12 +115,17 @@ class Poller:
             day = self.daily.update(e.solar_lifetime_wh, solar.watts if solar.watts is not None else e.solar_w, now)
             counter_kwh, counter_since, peak_w, peak_time = day.kwh, day.since, day.peak_w, day.peak_time
         today_kwh, today_since = combine.solar_today(counter_kwh, counter_since, f)
+        home, grid, battery_w = combine.home(e, f), combine.grid(e, f), f.battery_w if f else None
+        if e is not None and poll_franklin and getattr(self.franklin, "realtime", False):
+            grid, battery_w, fixed = combine.reconcile(solar, grid, home, battery_w, f)
+            if fixed:
+                self._log_out_of_step(now, solar, home, e, f, fixed)
         snapshot = Snapshot(
             time=now,
             solar=solar,
-            home=combine.home(e, f),
-            grid=combine.grid(e, f),
-            battery_w=f.battery_w if f else None,
+            home=home,
+            grid=grid,
+            battery_w=battery_w,
             soc_pct=f.soc_pct if f else None,
             off_grid=f.off_grid if f else None,
             solar_today_kwh=today_kwh,
@@ -133,6 +144,16 @@ class Poller:
         if self.circuits:
             self._log_change("SEM-Meter", snapshot.circuits_error)
         return replace(snapshot, today=self.store.add(snapshot))
+
+    def _log_out_of_step(self, now: datetime, solar: Value, home: Value, e: EnphaseReading, f: FranklinReading,
+                         fixed: str) -> None:
+        self._out_of_step += 1
+        if self._out_of_step_logged and now - self._out_of_step_logged < OUT_OF_STEP_LOG_EVERY:
+            return
+        log.info("Readings didn't add up, so %s (%d time(s) since the last note): solar %s W, home %s W, "
+                 "Enphase grid %s W, aGate grid %s W, aGate battery %s W", fixed, self._out_of_step,
+                 _w(solar.watts), _w(home.watts), _w(e.grid_w), _w(f.grid_w), _w(f.battery_w))
+        self._out_of_step, self._out_of_step_logged = 0, now
 
     def _log_change(self, name: str, error: str | None) -> None:
         if self._errors.get(name, "") != error:

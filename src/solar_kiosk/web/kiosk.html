@@ -177,7 +177,7 @@ a{color:inherit}
 
 /* Circuits: each circuit's power now as a bar, and today's biggest users */
 .cirs{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:space-evenly;gap:.1em}
-.cr{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) 4.4em;align-items:center;gap:.8em}
+.cr{display:grid;grid-template-columns:minmax(0,clamp(9em,34%,17em)) minmax(0,1fr) 4.4em;align-items:center;gap:.8em}
 .cn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink);min-width:0}
 .cb{height:.7em;border-radius:.35em;background:var(--gridline);overflow:hidden}
 .cb i{display:block;height:100%;background:var(--home);border-radius:inherit}
@@ -505,7 +505,7 @@ function panelCards(m) {
   const total = ws.reduce((a, b) => a + b, 0);
   return [{k: 'pans', cls: 'card', html: `<div class="ch"><h3>Solar panels</h3><div class="legend"><span class="key">Each panel reports every 5 minutes</span></div></div><div class="panels" style="--pc:${m.panels.length > 30 ? 8 : 6}">${cells}</div>`},
     {k: 'array', cls: 'card', html: `<div class="ch"><h3>Array</h3></div><div class="rows">${row('', 'Reporting', m.panels.length, 'panels')}${row('', 'All together', kw(total), 'kW')}${row('', 'Typical panel', Math.round(med), 'W')}
-      ${!making ? row('', 'Status', 'Resting', 'until the sun is up') : low.length ? row('', 'Needs a look', low.map(([s]) => '…' + esc(s.slice(-4))).join(', '), 'low output', 'warn') : row('', 'Status', 'All alike', '')}</div>`}];
+      ${!making ? row('', 'Status', 'Resting', 'until the sun is up') : low.length > 2 ? row('', 'Needs a look', low.length, 'panels, marked low', 'warn') : low.length ? row('', 'Needs a look', low.map(([s]) => '…' + esc(s.slice(-4))).join(', '), 'low output', 'warn') : row('', 'Status', 'All alike', '')}</div>`}];
 }
 function weather(m) {
   const w = m.s.weather, it = (ic, html, cls = '') => `<span class="wi${cls}">${ico(ic)}<span>${html}</span></span>`, out = [];

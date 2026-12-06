@@ -61,6 +61,39 @@ def grid(enphase: EnphaseReading | None, franklin: FranklinReading | None) -> Va
     return Value(None)
 
 
+OUT_OF_STEP_W = 500  # how far solar + grid + battery may be from the home figure before one meter is out of step
+
+
+def reconcile(solar: Value, grid: Value, home: Value, battery_w: float | None,
+              franklin: FranklinReading | None) -> tuple[Value, float | None, str | None]:
+    """Make the figures add up (solar + grid + battery = home) when one meter is out of step with the others.
+
+    For an aGate read at the same moment as the Enphase gateway (over Modbus). Seen in the field: grid importing
+    6.9 kW, battery "powering the home" 6.8 kW, home 9.0 kW, while the battery stayed at 99%. Two fixes, tried in turn:
+    1. The aGate's own grid meter makes the figures add up: the Enphase grid figure is the odd one out, so use the
+       aGate's (both its figures are from the same moment).
+    2. Solar + grid already cover the home, and the aGate's grid meter agrees with Enphase's: the battery figure is
+       the odd one out, so show the battery as idle.
+    Returns the grid, the battery, and what was changed (for the log), or None when nothing was.
+    """
+    s, g, h = solar.watts, grid.watts, home.watts
+    if franklin is None or s is None or g is None or h is None or battery_w is None:
+        return grid, battery_w, None
+    tolerance = max(OUT_OF_STEP_W, 0.1 * abs(h))
+
+    def adds_up(grid_w: float, bat_w: float) -> bool:
+        return abs(s + grid_w + bat_w - h) <= tolerance
+
+    if adds_up(g, battery_w):
+        return grid, battery_w, None
+    agate_grid = franklin.grid_w
+    if agate_grid is not None and grid.source == "" and adds_up(agate_grid, battery_w):
+        return Value(agate_grid, "measured by aGate"), battery_w, "used the aGate's grid figure"
+    if abs(battery_w) > tolerance and adds_up(g, 0.0) and (agate_grid is None or abs(agate_grid - g) <= tolerance):
+        return grid, 0.0, "showed the battery as idle"
+    return grid, battery_w, None
+
+
 BACKUP_FLOOR_PCT = 5  # in an outage, assume the battery runs down to about this, not to empty
 
 

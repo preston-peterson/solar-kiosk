@@ -93,3 +93,41 @@ def test_run_calls_back_each_poll():
     seen = []
     asyncio.run(p.run(seen.append, max_ticks=3))
     assert len(seen) == 3
+
+
+def out_of_step_readings():
+    # the field case: Enphase grid 6.9 kW import, aGate battery 6.8 kW out, home 9.0 kW
+    return Fake(enphase(solar=2100.0, consumption=9000.0, grid=6900.0)), franklin(
+        battery_w=6800.0, home_w=9000.0, grid_w=6900.0, solar_w=2100.0)
+
+
+def test_live_agate_reading_that_does_not_add_up_is_corrected(caplog):
+    e, reading = out_of_step_readings()
+    f = Fake(reading)
+    f.realtime = True
+    p, _ = make(e, f)
+    with caplog.at_level("INFO", logger="solar_kiosk.poller"):
+        s = asyncio.run(p.tick())
+    assert (s.grid.watts, s.battery_w, s.home.watts) == (6900.0, 0.0, 9000.0)
+    assert "showed the battery as idle" in caplog.text and "aGate battery 6800 W" in caplog.text
+
+
+def test_cloud_reading_is_not_corrected():
+    e, reading = out_of_step_readings()
+    p, _ = make(e, Fake(reading))  # no realtime: the cloud's figures are from another moment anyway
+    assert asyncio.run(p.tick()).battery_w == 6800.0
+
+
+def test_cached_agate_reading_is_not_corrected():
+    e, reading = out_of_step_readings()
+    f = Fake(reading)
+    f.realtime = True
+    p, clock = make(e, f, interval_s=15, franklin_interval_s=30)
+
+    async def go():
+        first = await p.tick()
+        clock.tick(seconds=15)
+        return first, await p.tick()  # the aGate isn't read this time; its old figures stay as they were
+
+    first, second = asyncio.run(go())
+    assert (first.battery_w, second.battery_w, f.reads) == (0.0, 6800.0, 1)

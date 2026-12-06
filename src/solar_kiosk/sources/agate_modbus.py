@@ -257,6 +257,7 @@ class AGateModbus:
     """Reads the aGate directly. Connects for each reading and lets go, so other Modbus users get a turn."""
 
     min_interval_s = 10
+    realtime = True  # a reading is from the moment it's asked for, so it can be checked against the Enphase one
 
     def __init__(self, host: str, port: int = PORT) -> None:
         self.host, self.port = host, port
