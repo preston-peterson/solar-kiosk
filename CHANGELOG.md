@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-05
+
+Fixes from the primary user's first days with 0.5.0.
+
 ### Fixed
 
 - With an aGate read over Modbus, the power flow could show figures that don't add up. In one case the grid
@@ -164,7 +168,8 @@ simple placeholder while its final layout is chosen.
   then publishes a release with the wheel, the source archive, the locked requirements, `install.sh` and
   `SHA256SUMS`.
 
-[Unreleased]: https://github.com/preston-peterson/solar-kiosk/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/preston-peterson/solar-kiosk/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/preston-peterson/solar-kiosk/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/preston-peterson/solar-kiosk/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/preston-peterson/solar-kiosk/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/preston-peterson/solar-kiosk/compare/v0.2.0...v0.3.0
